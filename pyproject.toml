@@ -1,0 +1,11 @@
+[project]
+name = "codepeer"
+version = "0.1.0"
+description = "Student-to-student skill gap and peer matching platform"
+requires-python = ">=3.12"
+dependencies = [
+    "flet==0.86.5",
+]
+
+[tool.ruff]
+line-length = 88
