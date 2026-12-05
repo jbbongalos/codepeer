@@ -1,5 +1,6 @@
-from src.viewmodels.match_workflow import change_status
 import pytest
+
+from src.viewmodels.match_workflow import change_status
 
 
 def test_requested_can_be_accepted():
