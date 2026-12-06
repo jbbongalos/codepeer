@@ -66,3 +66,29 @@ def get_blocked_ids(conn: sqlite3.Connection) -> frozenset[int]:
         "SELECT DISTINCT reported_id FROM reports WHERE status = 'Open'"
     ).fetchall()
     return frozenset(row["reported_id"] for row in rows)
+
+
+def add_match(
+    conn: sqlite3.Connection, learner_id: int, helper_id: int, skill_id: int
+) -> int:
+    """Create a new match request."""
+    cur = conn.execute(
+        "INSERT INTO matches (learner_id, helper_id, skill_id, status) VALUES (?, ?, ?, 'Requested')",
+        (learner_id, helper_id, skill_id),
+    )
+    conn.commit()
+    return cur.lastrowid
+
+
+def list_matches(conn: sqlite3.Connection, user_id: int) -> list[dict]:
+    """List all matches involving a user."""
+    rows = conn.execute(
+        "SELECT m.id, m.learner_id, m.helper_id, m.skill_id, m.status, "
+        "l.display_name AS learner_name, h.display_name AS helper_name "
+        "FROM matches m "
+        "JOIN users l ON m.learner_id = l.id "
+        "JOIN users h ON m.helper_id = h.id "
+        "WHERE m.learner_id = ? OR m.helper_id = ?",
+        (user_id, user_id),
+    ).fetchall()
+    return [dict(row) for row in rows]
