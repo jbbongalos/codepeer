@@ -1,14 +1,27 @@
 """ViewModels for CodePeer - state and business logic without Flet imports."""
 
-from data.db import connect, create_schema
-from data.repository import (
-    add_skill,
-    get_blocked_ids,
-    get_candidates,
-    list_assessments,
-    save_assessment,
-)
-from viewmodels.match_workflow import change_status
+try:
+    # Running from project root (e.g. under pytest): src/ is a package on sys.path
+    from src.data.db import connect, create_schema
+    from src.data.repository import (
+        add_skill,
+        get_blocked_ids,
+        get_candidates,
+        list_assessments,
+        save_assessment,
+    )
+    from src.viewmodels.match_workflow import change_status
+except ImportError:
+    # Running from src/ (e.g. `python src/main.py`): src/ itself is on sys.path
+    from data.db import connect, create_schema
+    from data.repository import (
+        add_skill,
+        get_blocked_ids,
+        get_candidates,
+        list_assessments,
+        save_assessment,
+    )
+    from viewmodels.match_workflow import change_status
 
 
 class ViewModelBase:
@@ -87,33 +100,28 @@ class AssessmentViewModel(ViewModelBase):
         self,
         learner_id: int,
         skill_name: str,
+        candidates: list[dict],
         blocked_ids: frozenset[int] | None = None,
     ) -> list[dict]:
         """Suggest up to MAX_SUGGESTIONS peers for a skill, highest score first."""
-        conn = connect()
-        try:
-            create_schema(conn)
-            candidates = get_candidates(conn, skill_name)
-            blocked_ids = blocked_ids or frozenset()
+        blocked_ids = blocked_ids or frozenset()
 
-            eligible = []
-            for c in candidates:
-                if c["skill_name"] != skill_name:
-                    continue
-                if c["score"] < self.MIN_SCORE:
-                    continue
-                if not c["active"]:
-                    continue
-                if c["user_id"] == learner_id:
-                    continue
-                if c["user_id"] in blocked_ids:
-                    continue
-                eligible.append(c)
+        eligible = []
+        for c in candidates:
+            if c["skill_name"] != skill_name:
+                continue
+            if c["score"] < self.MIN_SCORE:
+                continue
+            if not c["active"]:
+                continue
+            if c["user_id"] == learner_id:
+                continue
+            if c["user_id"] in blocked_ids:
+                continue
+            eligible.append(c)
 
-            eligible.sort(key=lambda c: (-c["score"], c["user_id"]))
-            return eligible[: self.MAX_SUGGESTIONS]
-        finally:
-            conn.close()
+        eligible.sort(key=lambda c: (-c["score"], c["user_id"]))
+        return eligible[: self.MAX_SUGGESTIONS]
 
     def get_weakest_skill(self, scores: dict[str, int]) -> str | None:
         """Return the skill name with the lowest score, or None if empty."""
@@ -133,7 +141,7 @@ class MatchingViewModel(AssessmentViewModel):
 class WorkflowViewModel(ViewModelBase):
     """ViewModel for match workflow state transitions."""
 
-    def __init() -> None:
+    def __init__(self) -> None:
         super().__init__()
 
     def change_status(self, current: str, new: str) -> str:
