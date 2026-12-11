@@ -1,6 +1,7 @@
 """Mentor matching view - find mentors based on skill scores."""
 
 import flet as ft
+from utils.ui_helpers import close_dlg as _close_dlg
 
 from viewmodels import MatchingViewModel
 

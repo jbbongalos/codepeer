@@ -1,6 +1,7 @@
 """Skills view for adding skills and viewing assessment scores."""
 
 import flet as ft
+from utils.ui_helpers import close_dlg as _close_dlg
 
 from viewmodels import AssessmentViewModel, SkillsViewModel
 
@@ -136,14 +137,14 @@ def skills_view(page: ft.Page) -> ft.Column:
     add_user_btn = ft.OutlinedButton(
         "Add User",
         icon=ft.Icons.PERSON_ADD,
-        on_click=lambda e: _add_user_dialog(page),
+        on_click=lambda e: _add_user_dialog(page, assessment_vm, skills_vm, user_dropdown, skill_dropdown, _refresh_skills_view),
         width=150,
     )
 
     add_skill_btn = ft.OutlinedButton(
         "Add Skill",
         icon=ft.Icons.ADD_BOX,
-        on_click=lambda e: _add_skill_dialog(page),
+        on_click=lambda e: _add_skill_dialog(page, assessment_vm, skills_vm, user_dropdown, skill_dropdown, _refresh_skills_view),
         width=150,
     )
 
@@ -192,39 +193,77 @@ def skills_view(page: ft.Page) -> ft.Column:
     )
 
 
-def _add_user_dialog(page: ft.Page):
+def _add_user_dialog(page: ft.Page, assessment_vm, skills_vm, user_dropdown, skill_dropdown, refresh_fn):
     """Show a dialog to add a new user."""
     name_input = ft.TextField(label="Display Name", width=300)
     email_input = ft.TextField(
         label="Email", width=300, keyboard_type=ft.KeyboardType.EMAIL_ADDRESS
     )
-
-    def save_user(e):
-        # In a real app, this would save to the database
-        page.snack_bar = ft.SnackBar(
-            content=ft.Text(f"User '{name_input.value}' added"),
-            action="OK",
-        )
-        page.snack_bar.open = True
-        page.close_dialog()
-        page.update()
-
-    page.open(
-        ft.AlertDialog(
-            title=ft.Text("Add New User"),
-            content=ft.Column(
-                controls=[name_input, email_input],
-                width=400,
-            ),
-            actions=[
-                ft.TextButton("Cancel", on_click=lambda e: page.close_dialog()),
-                ft.TextButton("Save", on_click=save_user),
-            ],
-        )
+    password_input = ft.TextField(
+        label="Password (min 8 chars)", password=True, can_reveal_password=True, width=300
     )
 
+    def save_user(e):
+        name = name_input.value.strip()
+        email = email_input.value.strip()
+        password = password_input.value.strip()
+        if not name or not email or not password:
+            page.snack_bar = ft.SnackBar(
+                content=ft.Text("Please enter name, email, and password"),
+                action="OK",
+            )
+            page.snack_bar.open = True
+            page.update()
+            return
+        if len(password) < 8:
+            page.snack_bar = ft.SnackBar(
+                content=ft.Text("Password must be at least 8 characters"),
+                action="OK",
+            )
+            page.snack_bar.open = True
+            page.update()
+            return
+        try:
+            from data.db import connect, create_schema
+            from data.repository import add_user
+            from auth import hash_password
+            conn = connect()
+            try:
+                create_schema(conn)
+                add_user(conn, name, email, hash_password(password))
+            finally:
+                conn.close()
+            page.snack_bar = ft.SnackBar(
+                content=ft.Text(f"User '{name}' added"),
+                action="OK",
+            )
+            page.snack_bar.open = True
+            refresh_fn(page, assessment_vm, skills_vm, user_dropdown, skill_dropdown)
+        except Exception as exc:
+            page.snack_bar = ft.SnackBar(
+                content=ft.Text(f"Error: {exc}"),
+                action="OK",
+            )
+            page.snack_bar.open = True
+        page.update()
 
-def _add_skill_dialog(page: ft.Page):
+    dlg = ft.AlertDialog(
+        title=ft.Text("Add New User"),
+        content=ft.Column(
+            controls=[name_input, email_input, password_input],
+            width=400,
+        ),
+        actions=[
+            ft.TextButton("Cancel", on_click=lambda e: _close_dlg(page, dlg)),
+            ft.TextButton("Save", on_click=save_user),
+        ],
+    )
+    page.dialog = dlg
+    dlg.open = True
+    page.update()
+
+
+def _add_skill_dialog(page: ft.Page, assessment_vm, skills_vm, user_dropdown, skill_dropdown, refresh_fn):
     """Show a dialog to add a new skill."""
     skill_input = ft.TextField(label="Skill Name", width=300)
 
@@ -236,25 +275,43 @@ def _add_skill_dialog(page: ft.Page):
                 action="OK",
             )
             page.snack_bar.open = True
+            page.update()
             return
-        page.snack_bar = ft.SnackBar(
-            content=ft.Text(f"Skill '{skill_name}' added"),
-            action="OK",
-        )
-        page.snack_bar.open = True
-        page.close_dialog()
+        try:
+            from data.db import connect, create_schema
+            from data.repository import add_skill, get_skill_id
+            conn = connect()
+            try:
+                create_schema(conn)
+                if get_skill_id(conn, skill_name) is None:
+                    add_skill(conn, skill_name)
+            finally:
+                conn.close()
+            page.snack_bar = ft.SnackBar(
+                content=ft.Text(f"Skill '{skill_name}' added"),
+                action="OK",
+            )
+            page.snack_bar.open = True
+            refresh_fn(page, assessment_vm, skills_vm, user_dropdown, skill_dropdown)
+        except Exception as exc:
+            page.snack_bar = ft.SnackBar(
+                content=ft.Text(f"Error: {exc}"),
+                action="OK",
+            )
+            page.snack_bar.open = True
         page.update()
 
-    page.open(
-        ft.AlertDialog(
-            title=ft.Text("Add New Skill"),
-            content=ft.Column(
-                controls=[skill_input],
-                width=400,
-            ),
-            actions=[
-                ft.TextButton("Cancel", on_click=lambda e: page.close_dialog()),
-                ft.TextButton("Save", on_click=save_skill),
-            ],
-        )
+    dlg = ft.AlertDialog(
+        title=ft.Text("Add New Skill"),
+        content=ft.Column(
+            controls=[skill_input],
+            width=400,
+        ),
+        actions=[
+            ft.TextButton("Cancel", on_click=lambda e: _close_dlg(page, dlg)),
+            ft.TextButton("Save", on_click=save_skill),
+        ],
     )
+    page.dialog = dlg
+    dlg.open = True
+    page.update()
