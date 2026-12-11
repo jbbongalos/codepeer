@@ -98,8 +98,9 @@ def test_request_match_raises_on_self_request():
     ana = add_user(conn, "Ana", "ana@example.com", hash_password("password123"))
     skill_id = add_skill(conn, "Python loops")
 
-    from src.services.match_service import request_match, SeparationOfDutiesError
     import pytest
+
+    from src.services.match_service import SeparationOfDutiesError, request_match
     with pytest.raises(SeparationOfDutiesError):
         request_match(conn, ana, ana, skill_id)
 

@@ -1,18 +1,19 @@
 import os
+import sqlite3
 import sys
 
 import flet as ft
+from views.summary import summary_view
 
 from app_info import APP_NAME
 from utils.logging_setup import setup_logging
 from views.about import about_view
-from views.skills import skills_view
 from views.assessments import assessments_view
 from views.auth_view import auth_view
 from views.home import home_view
 from views.matches import matches_view
 from views.matching import matching_view
-from views.summary import summary_view
+from views.skills import skills_view
 
 # Add the current directory to Python path so imports work when running this file directly
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -30,7 +31,7 @@ def main(page: ft.Page):
         tables = [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()]
         conn.close()
         logger.info("Database schema ready. Tables: %s", tables)
-    except Exception as exc:
+    except (sqlite3.Error, OSError) as exc:
         logger.error("Schema setup failed: %s", exc)
     page.title = APP_NAME
     page.theme_mode = ft.ThemeMode.LIGHT
@@ -63,7 +64,7 @@ def main(page: ft.Page):
         def switch_view(index: int):
             try:
                 content_box.content = views[index](page)
-            except Exception as exc:
+            except (RuntimeError, ValueError, TypeError) as exc:
                 import traceback
                 tb = traceback.format_exc()
                 print(tb)

@@ -5,11 +5,11 @@ def close_dlg(page, dlg):
     """Close a dialog and remove it from the page overlay."""
     try:
         dlg.open = False
-    except Exception:
+    except (RuntimeError, AttributeError):
         pass
     try:
         page.overlay.remove(dlg)
-    except Exception:
+    except (RuntimeError, ValueError):
         pass
     page.update()
 
@@ -21,7 +21,7 @@ def show_snack(page, message, bgcolor=None):
     page.snack_bar = snack
     try:
         page.overlay.append(snack)
-    except Exception:
+    except (RuntimeError, AttributeError):
         pass
     page.update()
     return snack

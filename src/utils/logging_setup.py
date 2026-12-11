@@ -25,7 +25,7 @@ def setup_logging(app_name: str = "CodePeer") -> logging.Logger:
         base = os.environ.get("FLET_APP_STORAGE_DATA") or os.path.join(
             os.path.expanduser("~"), ".codepeer"
         )
-    except Exception:
+    except (OSError, KeyError):
         base = os.path.join(os.path.expanduser("~"), ".codepeer")
 
     log_dir = os.path.join(base, "logs")

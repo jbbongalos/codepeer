@@ -1,7 +1,8 @@
 """Repository: the only module that runs SQL for CodePeer."""
 
-import sqlite3
 import logging
+import sqlite3
+
 logger = logging.getLogger("CodePeer")
 
 
