@@ -7,7 +7,10 @@ try:
         add_skill,
         get_blocked_ids,
         get_candidates,
+        get_skill_id,
         list_assessments,
+        list_skills,
+        list_users,
         save_assessment,
     )
     from src.viewmodels.match_workflow import change_status
@@ -18,7 +21,10 @@ except ImportError:
         add_skill,
         get_blocked_ids,
         get_candidates,
+        get_skill_id,
         list_assessments,
+        list_skills,
+        list_users,
         save_assessment,
     )
     from viewmodels.match_workflow import change_status
@@ -50,19 +56,14 @@ class AssessmentViewModel(ViewModelBase):
         self.users: dict[int, dict] = {}
         self.skills: dict[str, int] = {}
         self.blocked_ids: frozenset[int] = frozenset()
+        self._load_all()
 
     def create_assessment(self, user_id: int, skill_name: str, score: int) -> int:
         """Create a new assessment score and return its id."""
         conn = connect()
         try:
             create_schema(conn)
-            # Find skill id
-            skills = get_candidates(conn, skill_name)
-            skill_id = None
-            for s in skills:
-                if s["skill_name"] == skill_name:
-                    skill_id = s["user_id"]
-                    break
+            skill_id = get_skill_id(conn, skill_name)
             if skill_id is None:
                 skill_id = add_skill(conn, skill_name)
 
@@ -83,6 +84,15 @@ class AssessmentViewModel(ViewModelBase):
         try:
             create_schema(conn)
             self.blocked_ids = get_blocked_ids(conn)
+            # Load users
+            self.users = {u["id"]: u for u in list_users(conn)}
+            # Load skills
+            self.skills = {name: None for name in list_skills(conn)}
+            # Load assessments
+            self.assessments = {}
+            for u_id in self.users:
+                for a in list_assessments(conn, u_id):
+                    self.assessments[a["id"]] = a
         finally:
             if own_conn:
                 conn.close()
@@ -133,9 +143,24 @@ class AssessmentViewModel(ViewModelBase):
 class MatchingViewModel(AssessmentViewModel):
     """ViewModel dedicated to peer matching logic."""
 
-    def find_peers(self, learner_id: int, skill_name: str) -> list[dict]:
+    def find_peers(self, learner_id: int, skill_name: str, blocked_ids=None) -> list[dict]:
         """Find peer suggestions for one skill."""
-        return self.suggest_peers(learner_id, skill_name, self.blocked_ids)
+        conn = connect()
+        try:
+            create_schema(conn)
+            candidates = get_candidates(conn, skill_name)
+            # enrich candidates with display_name
+            users = {u["id"]: u for u in list_users(conn)}
+            for c in candidates:
+                u = users.get(c["user_id"], {})
+                c["display_name"] = u.get("display_name", f"User {c['user_id']}")
+            blocked = blocked_ids if blocked_ids is not None else self.blocked_ids
+            if not blocked:
+                blocked = get_blocked_ids(conn)
+            self.blocked_ids = blocked
+        finally:
+            conn.close()
+        return self.suggest_peers(learner_id, skill_name, candidates, blocked)
 
 
 class WorkflowViewModel(ViewModelBase):
@@ -156,15 +181,19 @@ class SkillsViewModel(ViewModelBase):
         super().__init__()
         self.page = page
         self.skills: dict[str, dict] = {}
-        self.users: dict[int, dict] = {}
+        conn = connect()
+        try:
+            create_schema(conn)
+            self.skills = {name: None for name in list_skills(conn)}
+        finally:
+            conn.close()
 
     def get_skills(self) -> list[str]:
         """Get all skill names."""
         conn = connect()
         try:
             create_schema(conn)
-            skills = get_candidates(conn, "")
-            return list({s["skill_name"] for s in skills})
+            return list_skills(conn)
         finally:
             conn.close()
 
@@ -176,13 +205,18 @@ class UsersViewModel(ViewModelBase):
         super().__init__()
         self.page = page
         self.users: dict[int, dict] = {}
+        conn = connect()
+        try:
+            create_schema(conn)
+            self.users = {u["id"]: u for u in list_users(conn)}
+        finally:
+            conn.close()
 
     def get_users(self) -> list[dict]:
         """Get all users."""
         conn = connect()
         try:
             create_schema(conn)
-            # This would need a proper query - placeholder
-            return []
+            return list_users(conn)
         finally:
             conn.close()
