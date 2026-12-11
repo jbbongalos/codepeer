@@ -1,5 +1,6 @@
 """Assessments view for managing and viewing skill assessment scores."""
 
+import sqlite3
 
 import flet as ft
 
