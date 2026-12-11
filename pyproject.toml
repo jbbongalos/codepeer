@@ -5,6 +5,7 @@ description = "Student-to-student skill gap and peer matching platform"
 requires-python = ">=3.12"
 dependencies = [
     "flet==0.86.5",
+    "bcrypt",
 ]
 
 [tool.ruff]
