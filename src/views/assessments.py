@@ -1,5 +1,7 @@
 """Assessments view for managing and viewing skill assessment scores."""
 
+import sqlite3
+
 import flet as ft
 
 from viewmodels import AssessmentViewModel, SkillsViewModel
@@ -44,14 +46,16 @@ def assessments_view(page: ft.Page) -> ft.Column:
         nonlocal all_skill_names
         try:
             names = skills_vm.get_skills()
-        except Exception as e:
+        except Exception:
             names = list((getattr(skills_vm, "skills", {}) or {}).keys())
         all_skill_names = sorted(set(names or []))
 
     def _filter_skills(e):
         prefix = (e.control.value or "").strip().lower()
         if not prefix:
-            skill_dropdown.options = [ft.dropdown.Option(key=s, text=s) for s in all_skill_names]
+            skill_dropdown.options = [
+                ft.dropdown.Option(key=s, text=s) for s in all_skill_names
+            ]
             skill_dropdown.visible = False
         else:
             matches = [s for s in all_skill_names if s.lower().startswith(prefix)]
@@ -112,7 +116,9 @@ def assessments_view(page: ft.Page) -> ft.Column:
                 score_helper_text.color = ft.Colors.GREEN_700
                 score_helper_text.visible = True
             else:
-                score_helper_text.value = "Below 80 — keep practicing to qualify as a mentor."
+                score_helper_text.value = (
+                    "Below 80 — keep practicing to qualify as a mentor."
+                )
                 score_helper_text.color = ft.Colors.ORANGE_700
                 score_helper_text.visible = True
         page.update()
@@ -138,7 +144,9 @@ def assessments_view(page: ft.Page) -> ft.Column:
             return ft.Container(
                 content=ft.Column(
                     controls=[
-                        ft.Icon(ft.Icons.SEARCH_OFF, size=40, color=ft.Colors.GREY_400),
+                        ft.Icon(
+                            ft.Icons.SEARCH_OFF, size=40, color=ft.Colors.GREY_400
+                        ),
                         ft.Text("No matches", size=16, weight=ft.FontWeight.BOLD),
                         ft.Text(
                             "No assessments match this search. Try another skill name.",
@@ -155,7 +163,11 @@ def assessments_view(page: ft.Page) -> ft.Column:
         return ft.Container(
             content=ft.Column(
                 controls=[
-                    ft.Icon(ft.Icons.ASSESSMENT_OUTLINED, size=48, color=ft.Colors.GREY_400),
+                    ft.Icon(
+                        ft.Icons.ASSESSMENT_OUTLINED,
+                        size=48,
+                        color=ft.Colors.GREY_400,
+                    ),
                     ft.Text("No assessments yet", size=16, weight=ft.FontWeight.BOLD),
                     ft.Text(
                         "Record your first skill assessment above to see your history here.",
@@ -189,14 +201,20 @@ def assessments_view(page: ft.Page) -> ft.Column:
         items = list(rows.values()) if isinstance(rows, dict) else list(rows)
         term = (search_input.value or "").strip().lower()
         if term:
-            items = [a for a in items if term in str(a.get("skill_name", "")).lower()]
+            items = [
+                a for a in items if term in str(a.get("skill_name", "")).lower()
+            ]
         return items
 
     def _update_stats():
         """Update statistics cards from the current assessments."""
         stats_column.controls = []
         all_assessments = assessment_vm.assessments or {}
-        items = list(all_assessments.values()) if isinstance(all_assessments, dict) else list(all_assessments)
+        items = (
+            list(all_assessments.values())
+            if isinstance(all_assessments, dict)
+            else list(all_assessments)
+        )
         total = len(items)
         avg_score = (sum(a["score"] for a in items) / total) if total else 0
         users_with_assessments = len({a.get("user_id") for a in items})
@@ -243,7 +261,11 @@ def assessments_view(page: ft.Page) -> ft.Column:
                 )
             )
         has_any = bool(getattr(assessment_vm, "assessments", None))
-        history_content.controls = [assessment_table] if assessment_table.rows else [_empty_state(has_any)]
+        history_content.controls = (
+            [assessment_table]
+            if assessment_table.rows
+            else [_empty_state(has_any)]
+        )
 
     def _refresh_data():
         """Refresh skill options, stats, and table."""
@@ -275,7 +297,7 @@ def assessments_view(page: ft.Page) -> ft.Column:
 
         try:
             result = assessment_vm.create_assessment(int(user_id), skill_name, score)
-        except Exception as e:
+        except Exception:
             _toast("Error: Could not save assessment")()
             return
 
@@ -291,7 +313,9 @@ def assessments_view(page: ft.Page) -> ft.Column:
         else:
             _toast("Error: Could not save assessment")()
 
-    add_assessment_btn = ft.ElevatedButton("Add Assessment", on_click=on_add_assessment, width=200)
+    add_assessment_btn = ft.ElevatedButton(
+        "Add Assessment", on_click=on_add_assessment, width=200
+    )
 
     # ------------------- Session banners -------------------
     if not user_id:
@@ -300,7 +324,9 @@ def assessments_view(page: ft.Page) -> ft.Column:
                 controls=[
                     ft.Row(
                         controls=[
-                            ft.Icon(ft.Icons.WARNING, color=ft.Colors.AMBER_700, size=20),
+                            ft.Icon(
+                                ft.Icons.WARNING, color=ft.Colors.AMBER_700, size=20
+                            ),
                             ft.Text(
                                 "No signed-in user",
                                 size=14,
