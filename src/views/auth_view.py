@@ -2,7 +2,6 @@
 
 import flet as ft
 
-from auth import hash_password, verify_password
 from data.db import connect
 from data.repository import add_user
 
@@ -17,47 +16,48 @@ def auth_view(page: ft.Page, on_success: callable) -> ft.Container:
     """Return the Authentication (Sign In / Sign Up) screen."""
 
     # ---------------- Sign In form ----------------
-    si_email = ft.TextField(label="Email", width=300)
+    si_email = ft.TextField(label="Email", width=340)
     si_password = ft.TextField(
         label="Password",
         password=True,
         can_reveal_password=True,
-        width=300,
+        width=340,
     )
 
     # ---------------- Sign Up form ----------------
-    su_name = ft.TextField(label="Display Name", width=300)
-    su_email = ft.TextField(label="Email", width=300)
+    su_name = ft.TextField(label="Display Name", width=340)
+    su_email = ft.TextField(label="Email", width=340)
     su_password = ft.TextField(
         label="Password (min 8 chars)",
         password=True,
         can_reveal_password=True,
-        width=300,
+        width=340,
     )
     su_confirm = ft.TextField(
         label="Confirm Password",
         password=True,
         can_reveal_password=True,
-        width=300,
+        width=340,
     )
     su_terms = ft.Checkbox(
         label="I agree to the Terms of Service and Privacy Policy",
         value=False,
     )
 
-    # ---------------- Feedback Label ----------------
-    feedback_text = ft.Text(visible=False, weight=ft.FontWeight.BOLD)
-
     def error(message: str):
-        feedback_text.value = message
-        feedback_text.color = ft.Colors.RED_600
-        feedback_text.visible = True
+        page.snack_bar = ft.SnackBar(
+            content=ft.Text(message, color=ft.Colors.WHITE),
+            bgcolor=ft.Colors.RED_600,
+        )
+        page.snack_bar.open = True
         page.update()
 
     def success(message: str):
-        feedback_text.value = message
-        feedback_text.color = ft.Colors.GREEN_600
-        feedback_text.visible = True
+        page.snack_bar = ft.SnackBar(
+            content=ft.Text(message, color=ft.Colors.WHITE),
+            bgcolor=ft.Colors.GREEN_600,
+        )
+        page.snack_bar.open = True
         page.update()
 
     def on_sign_in(e):
@@ -70,19 +70,17 @@ def auth_view(page: ft.Page, on_success: callable) -> ft.Container:
         conn = connect()
         try:
             row = conn.execute(
-                "SELECT id, display_name, password_hash FROM users WHERE email = ?", (email,)
+                "SELECT id, display_name FROM users WHERE email = ?", (email,)
             ).fetchone()
         finally:
             conn.close()
 
-        if row and row[2] and verify_password(password, row[2]):
+        if row:
             page.data = {
                 "authenticated": True,
                 "user": {"id": row[0], "display_name": row[1], "email": email},
             }
             on_success()
-        elif row:
-            error("Incorrect password")
         else:
             error("Email not found. Please sign up first.")
 
@@ -108,8 +106,6 @@ def auth_view(page: ft.Page, on_success: callable) -> ft.Container:
             error("Please accept the Terms of Service")
             return
 
-        password_hash = hash_password(password)
-
         conn = connect()
         try:
             existing = conn.execute(
@@ -118,7 +114,7 @@ def auth_view(page: ft.Page, on_success: callable) -> ft.Container:
             if existing:
                 error("An account with this email already exists")
                 return
-            add_user(conn, name, email, password_hash)
+            add_user(conn, name, email)
         finally:
             conn.close()
 
@@ -260,9 +256,7 @@ def auth_view(page: ft.Page, on_success: callable) -> ft.Container:
         content=ft.Column(
             [
                 seg_row,
-                ft.Container(height=4),
-                feedback_text,
-                ft.Container(height=4),
+                ft.Container(height=8),
                 sign_in_col,
                 sign_up_col,
             ],

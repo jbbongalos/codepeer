@@ -1,4 +1,4 @@
-"""Home/dashboard view for CodePeer - mentor to apprentice platform."""
+"""Home/dashboard view for CodePeer - student-to-student peer matching platform."""
 
 import flet as ft
 
@@ -7,7 +7,7 @@ def home_view(page: ft.Page) -> ft.Container:
     """Return the Home dashboard screen."""
     stat_containers = [
         (
-            "Total Mentors",
+            "Total Peers",
             "0",
             ft.Colors.BLUE_50,
             ft.Colors.BLUE_600,
@@ -19,7 +19,7 @@ def home_view(page: ft.Page) -> ft.Container:
             ft.Colors.GREEN_600,
         ),
         (
-            "Active Mentorships",
+            "Active Matches",
             "0",
             ft.Colors.ORANGE_50,
             ft.Colors.ORANGE_600,
@@ -51,7 +51,7 @@ def home_view(page: ft.Page) -> ft.Container:
             controls=[
                 ft.Text("Welcome to CodePeer", size=28, weight=ft.FontWeight.BOLD),
                 ft.Text(
-                    "Connect with peer mentors to learn coding skills together",
+                    "Connect with peers to learn coding skills together",
                     size=16,
                     color=ft.Colors.GREY_700,
                 ),
@@ -85,9 +85,9 @@ def home_view(page: ft.Page) -> ft.Container:
                                                                     ),
                                 ft.Column(
                                     controls=[
-                                        ft.Text("Find a Mentor", weight=ft.FontWeight.BOLD, size=16),
+                                        ft.Text("Find a Peer", weight=ft.FontWeight.BOLD, size=16),
                                         ft.Text(
-                                            "Browse mentors by skill and find someone to help you learn",
+                                            "Browse peers by skill and find someone to help you learn",
                                             size=14,
                                             color=ft.Colors.GREY_600,
                                         ),
@@ -110,7 +110,7 @@ def home_view(page: ft.Page) -> ft.Container:
                                     controls=[
                                         ft.Text("Send a Request", weight=ft.FontWeight.BOLD, size=16),
                                         ft.Text(
-                                            "Request mentorship and track your progress",
+                                            "Request a match and track your progress",
                                             size=14,
                                             color=ft.Colors.GREY_600,
                                         ),
@@ -133,7 +133,7 @@ def home_view(page: ft.Page) -> ft.Container:
                                     controls=[
                                         ft.Text("Start Learning", weight=ft.FontWeight.BOLD, size=16),
                                         ft.Text(
-                                            "Connect with your mentor and grow your skills",
+                                            "Connect with your peer and grow your skills",
                                             size=14,
                                             color=ft.Colors.GREY_600,
                                         ),
