@@ -1,9 +1,20 @@
 """Auth view with Sign In and Sign Up toggle."""
 
+import sqlite3
+
 import flet as ft
 
-from data.db import connect
-from data.repository import add_user
+try:
+    from auth import hash_password, verify_password
+    from data.db import connect
+    from data.repository import add_user
+    from utils.ui_helpers import show_snack
+except ModuleNotFoundError:
+    from src.auth import hash_password, verify_password
+    from src.data.db import connect
+    from src.data.repository import add_user
+    from src.utils.ui_helpers import show_snack
+
 
 BLUE = ft.Colors.BLUE_600
 INK = "#111827"
@@ -45,20 +56,10 @@ def auth_view(page: ft.Page, on_success: callable) -> ft.Container:
     )
 
     def error(message: str):
-        page.snack_bar = ft.SnackBar(
-            content=ft.Text(message, color=ft.Colors.WHITE),
-            bgcolor=ft.Colors.RED_600,
-        )
-        page.snack_bar.open = True
-        page.update()
+        show_snack(page, message, ft.Colors.RED_600)
 
     def success(message: str):
-        page.snack_bar = ft.SnackBar(
-            content=ft.Text(message, color=ft.Colors.WHITE),
-            bgcolor=ft.Colors.GREEN_600,
-        )
-        page.snack_bar.open = True
-        page.update()
+        show_snack(page, message, ft.Colors.GREEN_600)
 
     def on_sign_in(e):
         email = si_email.value.strip().lower() if si_email.value else ""
@@ -67,19 +68,32 @@ def auth_view(page: ft.Page, on_success: callable) -> ft.Container:
             error("Please enter both email and password")
             return
 
-        conn = connect()
         try:
-            row = conn.execute(
-                "SELECT id, display_name FROM users WHERE email = ?", (email,)
-            ).fetchone()
-        finally:
-            conn.close()
+            conn = connect()
+            try:
+                row = conn.execute(
+                    "SELECT id, display_name, password_hash FROM users WHERE email = ?",
+                    (email,),
+                ).fetchone()
+            finally:
+                conn.close()
+        except (sqlite3.Error, OSError):
+            error("Unable to sign in right now. Please try again.")
+            return
 
         if row:
+            if not verify_password(password, row["password_hash"]):
+                error("Incorrect password. Please try again.")
+                return
             page.data = {
                 "authenticated": True,
-                "user": {"id": row[0], "display_name": row[1], "email": email},
+                "user": {
+                    "id": row["id"],
+                    "display_name": row["display_name"],
+                    "email": email,
+                },
             }
+            success(f"Welcome back, {row['display_name']}!")
             on_success()
         else:
             error("Email not found. Please sign up first.")
@@ -106,17 +120,26 @@ def auth_view(page: ft.Page, on_success: callable) -> ft.Container:
             error("Please accept the Terms of Service")
             return
 
-        conn = connect()
+        password_hash = hash_password(password)
+
         try:
-            existing = conn.execute(
-                "SELECT id FROM users WHERE email = ?", (email,)
-            ).fetchone()
-            if existing:
-                error("An account with this email already exists")
-                return
-            add_user(conn, name, email)
-        finally:
-            conn.close()
+            conn = connect()
+            try:
+                existing = conn.execute(
+                    "SELECT id FROM users WHERE email = ?", (email,)
+                ).fetchone()
+                if existing:
+                    error("An account with this email already exists")
+                    return
+                add_user(conn, name, email, password_hash)
+            finally:
+                conn.close()
+        except sqlite3.IntegrityError:
+            error("An account with this email already exists")
+            return
+        except (sqlite3.Error, OSError):
+            error("Unable to create your account right now. Please try again.")
+            return
 
         su_name.value = ""
         su_email.value = ""
