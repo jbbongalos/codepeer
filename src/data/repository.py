@@ -3,11 +3,11 @@
 import sqlite3
 
 
-def add_user(conn: sqlite3.Connection, display_name: str, email: str) -> int:
+def add_user(conn: sqlite3.Connection, display_name: str, email: str, password_hash: str | None = None) -> int:
     """Insert a user and return the new user's id."""
     cur = conn.execute(
-        "INSERT INTO users (display_name, email) VALUES (?, ?)",
-        (display_name, email),
+        "INSERT INTO users (display_name, email, password_hash) VALUES (?, ?, ?)",
+        (display_name, email, password_hash),
     )
     conn.commit()
     return cur.lastrowid
