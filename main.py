@@ -4,6 +4,9 @@ import sys
 
 import flet as ft
 
+# Flet packages this root entry point separately from the application modules.
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "src"))
+
 from app_info import APP_NAME
 from utils.logging_setup import setup_logging
 from views.about import about_view
@@ -14,9 +17,6 @@ from views.matches import matches_view
 from views.matching import matching_view
 from views.skills import skills_view
 from views.summary import summary_view
-
-# Add the current directory to Python path so imports work when running this file directly
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from data.db import connect, create_schema
 
