@@ -1,8 +1,8 @@
 """Skills view for adding skills and viewing assessment scores."""
 
 import flet as ft
-from utils.ui_helpers import close_dlg as _close_dlg
 
+from utils.ui_helpers import close_dlg as _close_dlg
 from viewmodels import AssessmentViewModel, SkillsViewModel
 
 
@@ -224,9 +224,9 @@ def _add_user_dialog(page: ft.Page, assessment_vm, skills_vm, user_dropdown, ski
             page.update()
             return
         try:
+            from auth import hash_password
             from data.db import connect, create_schema
             from data.repository import add_user
-            from auth import hash_password
             conn = connect()
             try:
                 create_schema(conn)
@@ -239,7 +239,7 @@ def _add_user_dialog(page: ft.Page, assessment_vm, skills_vm, user_dropdown, ski
             )
             page.snack_bar.open = True
             refresh_fn(page, assessment_vm, skills_vm, user_dropdown, skill_dropdown)
-        except Exception as exc:
+        except (OSError, RuntimeError, ValueError) as exc:
             page.snack_bar = ft.SnackBar(
                 content=ft.Text(f"Error: {exc}"),
                 action="OK",
@@ -293,7 +293,7 @@ def _add_skill_dialog(page: ft.Page, assessment_vm, skills_vm, user_dropdown, sk
             )
             page.snack_bar.open = True
             refresh_fn(page, assessment_vm, skills_vm, user_dropdown, skill_dropdown)
-        except Exception as exc:
+        except (OSError, RuntimeError, ValueError) as exc:
             page.snack_bar = ft.SnackBar(
                 content=ft.Text(f"Error: {exc}"),
                 action="OK",

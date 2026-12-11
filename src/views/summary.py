@@ -9,10 +9,10 @@ logger = logging.getLogger(__name__)
 
 try:
     from data.db import connect, create_schema
-    from data.repository import list_matches, match_counts
+    from data.repository import match_counts
 except ImportError:
     from src.data.db import connect, create_schema
-    from src.data.repository import list_matches, match_counts
+    from src.data.repository import match_counts
 
 
 def summary_view(page: ft.Page) -> ft.Control:
