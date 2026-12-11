@@ -46,7 +46,7 @@ def assessments_view(page: ft.Page) -> ft.Column:
         nonlocal all_skill_names
         try:
             names = skills_vm.get_skills()
-        except Exception:
+        except sqlite3.Error:
             names = list((getattr(skills_vm, "skills", {}) or {}).keys())
         all_skill_names = sorted(set(names or []))
 
@@ -297,7 +297,7 @@ def assessments_view(page: ft.Page) -> ft.Column:
 
         try:
             result = assessment_vm.create_assessment(int(user_id), skill_name, score)
-        except Exception:
+        except sqlite3.Error:
             _toast("Error: Could not save assessment")()
             return
 
