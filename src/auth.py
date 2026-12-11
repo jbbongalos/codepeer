@@ -11,6 +11,11 @@ def hash_password(plain: str) -> str:
 
 
 def verify_password(plain: str, stored_hash: str) -> bool:
-    password_bytes = plain.encode("utf-8")
-    hash_bytes = stored_hash.encode("utf-8")
-    return bcrypt.checkpw(password_bytes, hash_bytes)
+    if not stored_hash:
+        return False
+    try:
+        password_bytes = plain.encode("utf-8")
+        hash_bytes = stored_hash.encode("utf-8")
+        return bcrypt.checkpw(password_bytes, hash_bytes)
+    except (ValueError, TypeError):
+        return False

@@ -1,3 +1,4 @@
+from src.auth import hash_password
 from src.data.db import connect, create_schema
 from src.data.repository import (
     add_skill,
@@ -18,7 +19,7 @@ def make_conn():
 
 def test_saved_assessment_can_be_listed():
     conn = make_conn()
-    user_id = add_user(conn, "Ana", "ana@example.com")
+    user_id = add_user(conn, "Ana", "ana@example.com", hash_password("password123"))
     skill_id = add_skill(conn, "Python loops")
 
     save_assessment(conn, user_id, skill_id, 45)
@@ -31,8 +32,8 @@ def test_saved_assessment_can_be_listed():
 
 def test_assessments_belong_to_their_own_user():
     conn = make_conn()
-    ana = add_user(conn, "Ana", "ana@example.com")
-    ben = add_user(conn, "Ben", "ben@example.com")
+    ana = add_user(conn, "Ana", "ana@example.com", hash_password("password123"))
+    ben = add_user(conn, "Ben", "ben@example.com", hash_password("password123"))
     skill_id = add_skill(conn, "SQL joins")
 
     save_assessment(conn, ana, skill_id, 60)
@@ -42,8 +43,8 @@ def test_assessments_belong_to_their_own_user():
 
 def test_get_candidates_returns_scores_for_one_skill():
     conn = make_conn()
-    ana = add_user(conn, "Ana", "ana@example.com")
-    ben = add_user(conn, "Ben", "ben@example.com")
+    ana = add_user(conn, "Ana", "ana@example.com", hash_password("password123"))
+    ben = add_user(conn, "Ben", "ben@example.com", hash_password("password123"))
     loops = add_skill(conn, "Python loops")
     joins = add_skill(conn, "SQL joins")
 
@@ -59,8 +60,8 @@ def test_get_candidates_returns_scores_for_one_skill():
 
 def test_blocked_ids_come_from_open_reports_only():
     conn = make_conn()
-    ana = add_user(conn, "Ana", "ana@example.com")
-    ben = add_user(conn, "Ben", "ben@example.com")
+    ana = add_user(conn, "Ana", "ana@example.com", hash_password("password123"))
+    ben = add_user(conn, "Ben", "ben@example.com", hash_password("password123"))
     conn.execute(
         "INSERT INTO reports (reporter_id, reported_id, reason, status) "
         "VALUES (?, ?, 'spam', 'Open')",
@@ -69,3 +70,51 @@ def test_blocked_ids_come_from_open_reports_only():
     conn.commit()
 
     assert get_blocked_ids(conn) == frozenset({ben})
+
+
+def test_match_counts_returns_correct_totals():
+    conn = make_conn()
+    ana = add_user(conn, "Ana", "ana@example.com", hash_password("password123"))
+    ben = add_user(conn, "Ben", "ben@example.com", hash_password("password123"))
+    skill_id = add_skill(conn, "Python loops")
+
+    from src.data.repository import add_match, update_match_status
+    m1 = add_match(conn, ana, ben, skill_id)
+    m2 = add_match(conn, ben, ana, skill_id)
+    update_match_status(conn, m1, "Accepted")
+    update_match_status(conn, m2, "Declined")
+
+    from src.data.repository import match_counts
+    counts = match_counts(conn, ana)
+    assert counts["Requested"] == 0
+    assert counts["Accepted"] == 1
+    assert counts["Declined"] == 1
+    assert counts["Completed"] == 0
+    assert counts["total"] == 2
+
+
+def test_request_match_raises_on_self_request():
+    conn = make_conn()
+    ana = add_user(conn, "Ana", "ana@example.com", hash_password("password123"))
+    skill_id = add_skill(conn, "Python loops")
+
+    from src.services.match_service import request_match, SeparationOfDutiesError
+    import pytest
+    with pytest.raises(SeparationOfDutiesError):
+        request_match(conn, ana, ana, skill_id)
+
+
+def test_request_match_saves_match():
+    conn = make_conn()
+    ana = add_user(conn, "Ana", "ana@example.com", hash_password("password123"))
+    ben = add_user(conn, "Ben", "ben@example.com", hash_password("password123"))
+    skill_id = add_skill(conn, "Python loops")
+
+    from src.services.match_service import request_match
+    match_id = request_match(conn, ana, ben, skill_id)
+    assert match_id is not None and match_id > 0
+
+    from src.data.repository import list_matches
+    matches = list_matches(conn, ana)
+    assert len(matches) == 1
+    assert matches[0]["status"] == "Requested"

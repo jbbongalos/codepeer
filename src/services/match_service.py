@@ -116,6 +116,13 @@ class MatchService:
             "history": list(match.history),
         }
     
+def request_match(conn, learner_id: int, helper_id: int, skill_id: int) -> int:
+    """Create a match request after validating learner != helper."""
+    if learner_id == helper_id:
+        raise SeparationOfDutiesError("A user cannot request themselves as a peer.")
+    return repository.add_match(conn, learner_id, helper_id, skill_id)
+
+
 def update_match_status_with_check(conn, match_id, new_status):
     match = repository.get_match(conn, match_id)
     if match is None:

@@ -1,13 +1,15 @@
 """Repository: the only module that runs SQL for CodePeer."""
 
 import sqlite3
+import logging
+logger = logging.getLogger("CodePeer")
 
 
-def add_user(conn: sqlite3.Connection, display_name: str, email: str) -> int:
-    """Insert a user and return the new user's id."""
+def add_user(conn: sqlite3.Connection, display_name: str, email: str, password_hash: str) -> int:
+    """Insert a user with hashed password and return the new user's id."""
     cur = conn.execute(
-        "INSERT INTO users (display_name, email) VALUES (?, ?)",
-        (display_name, email),
+        "INSERT INTO users (display_name, email, password_hash) VALUES (?, ?, ?)",
+        (display_name, email, password_hash),
     )
     conn.commit()
     return cur.lastrowid
@@ -20,17 +22,41 @@ def add_skill(conn: sqlite3.Connection, name: str) -> int:
     return cur.lastrowid
 
 
+def get_skill_id(conn: sqlite3.Connection, name: str) -> int | None:
+    """Return the id of a skill by name, or None if it does not exist."""
+    row = conn.execute("SELECT id FROM skills WHERE name = ?", (name,)).fetchone()
+    return row["id"] if row else None
+
+
+def list_skills(conn: sqlite3.Connection) -> list[str]:
+    """Return all skill names."""
+    rows = conn.execute("SELECT name FROM skills ORDER BY name").fetchall()
+    return [row["name"] for row in rows]
+
+
+def list_users(conn: sqlite3.Connection) -> list[dict]:
+    """Return all users."""
+    rows = conn.execute(
+        "SELECT id, display_name, email, active FROM users ORDER BY id"
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
 def save_assessment(
     conn: sqlite3.Connection, user_id: int, skill_id: int, score: int
 ) -> int:
     """Save one assessment score and return its id."""
-    cur = conn.execute(
-        "INSERT INTO assessments (user_id, skill_id, score, taken_at) "
-        "VALUES (?, ?, ?, datetime('now'))",
-        (user_id, skill_id, score),
-    )
-    conn.commit()
-    return cur.lastrowid
+    try:
+        cur = conn.execute(
+            "INSERT INTO assessments (user_id, skill_id, score, taken_at) "
+            "VALUES (?, ?, ?, datetime('now'))",
+            (user_id, skill_id, score),
+        )
+        conn.commit()
+        return cur.lastrowid
+    except Exception as exc:
+        logger.error("save_assessment failed: %s", exc)
+        raise
 
 
 def list_assessments(conn: sqlite3.Connection, user_id: int) -> list[dict]:
@@ -99,11 +125,32 @@ def update_match_status(conn: sqlite3.Connection, match_id: int, status: str) ->
     valid = ("Requested", "Accepted", "Declined", "Completed")
     if status not in valid:
         raise ValueError(f"Invalid status {status!r}; must be one of {valid}")
-    cur = conn.execute(
-        "UPDATE matches SET status = ? WHERE id = ?", (status, match_id)
-    )
-    conn.commit()
-    return cur.rowcount > 0
+    try:
+        cur = conn.execute(
+            "UPDATE matches SET status = ? WHERE id = ?", (status, match_id)
+        )
+        conn.commit()
+        return cur.rowcount > 0
+    except Exception as exc:
+        logger.error("update_match_status failed: %s", exc)
+        raise
+
+
+def match_counts(conn: sqlite3.Connection, user_id: int) -> dict:
+    """Return counts of matches by status for a user."""
+    counts = {"Requested": 0, "Accepted": 0, "Declined": 0, "Completed": 0}
+    total = 0
+    rows = conn.execute(
+        "SELECT status FROM matches WHERE learner_id = ? OR helper_id = ?",
+        (user_id, user_id),
+    ).fetchall()
+    for row in rows:
+        status = row["status"]
+        if status in counts:
+            counts[status] += 1
+        total += 1
+    counts["total"] = total
+    return counts
 
 
 def get_match(conn: sqlite3.Connection, match_id: int) -> dict | None:
