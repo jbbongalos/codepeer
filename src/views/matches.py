@@ -40,6 +40,18 @@ def matches_view(page: ft.Page) -> ft.Column:
         }
         status_color = status_colors.get(status, ft.Colors.GREY_600)
 
+        status_dropdown = ft.Dropdown(
+            value=status,
+            options=[
+                ft.dropdown.Option("Requested"),
+                ft.dropdown.Option("Accepted"),
+                ft.dropdown.Option("Declined"),
+                ft.dropdown.Option("Completed"),
+            ],
+            width=120,
+        )
+        status_dropdown.on_change = lambda e, mid=match_id, curr=status: change_status(e, mid, curr)
+
         match_cards.append(
             ft.Card(
                 content=ft.Container(
@@ -53,18 +65,7 @@ def matches_view(page: ft.Page) -> ft.Column:
                             ft.Row(
                                 controls=[
                                     ft.Text("Status:", weight=ft.FontWeight.BOLD),
-                                    ft.Dropdown(
-                                        value=status,
-                                        options=[
-                                            ft.dropdown.Option("Requested"),
-                                            ft.dropdown.Option("Accepted"),
-                                            ft.dropdown.Option("Declined"),
-                                            ft.dropdown.Option("Completed"),
-                                        ],
-                                        on_change=lambda e, mid=match_id, curr=status:
-                                            change_status(e, mid, curr),
-                                        width=120,
-                                    ),
+                                    status_dropdown,
                                     ft.ElevatedButton(
                                         "Undo" if status != "Completed" else "View",
                                         on_click=lambda e, mid=match_id: _on_undo(e, mid),

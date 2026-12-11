@@ -3,11 +3,11 @@
 import sqlite3
 
 
-def add_user(conn: sqlite3.Connection, display_name: str, email: str) -> int:
+def add_user(conn: sqlite3.Connection, display_name: str, email: str, password_hash: str | None = None) -> int:
     """Insert a user and return the new user's id."""
     cur = conn.execute(
-        "INSERT INTO users (display_name, email) VALUES (?, ?)",
-        (display_name, email),
+        "INSERT INTO users (display_name, email, password_hash) VALUES (?, ?, ?)",
+        (display_name, email, password_hash),
     )
     conn.commit()
     return cur.lastrowid
@@ -92,3 +92,29 @@ def list_matches(conn: sqlite3.Connection, user_id: int) -> list[dict]:
         (user_id, user_id),
     ).fetchall()
     return [dict(row) for row in rows]
+
+
+def update_match_status(conn: sqlite3.Connection, match_id: int, status: str) -> bool:
+    """Update the status of a match. Returns True if a row was updated."""
+    valid = ("Requested", "Accepted", "Declined", "Completed")
+    if status not in valid:
+        raise ValueError(f"Invalid status {status!r}; must be one of {valid}")
+    cur = conn.execute(
+        "UPDATE matches SET status = ? WHERE id = ?", (status, match_id)
+    )
+    conn.commit()
+    return cur.rowcount > 0
+
+
+def get_match(conn: sqlite3.Connection, match_id: int) -> dict | None:
+    """Return one match by id, or None if not found."""
+    row = conn.execute(
+        "SELECT m.id, m.learner_id, m.helper_id, m.skill_id, m.status, "
+        "l.display_name AS learner_name, h.display_name AS helper_name "
+        "FROM matches m "
+        "JOIN users l ON m.learner_id = l.id "
+        "JOIN users h ON m.helper_id = h.id "
+        "WHERE m.id = ?",
+        (match_id,),
+    ).fetchone()
+    return dict(row) if row else None
