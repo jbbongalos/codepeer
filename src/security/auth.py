@@ -66,8 +66,12 @@ class AuthenticationError(PermissionError):
 
 def validate_password(password: str) -> list[str]:
     """Return a list of policy problems (empty list means acceptable)."""
+    if not isinstance(password, str):
+        return ["Password must be text."]
     problems: list[str] = []
-    if len(password) < MIN_PASSWORD_LENGTH:
+    if not password.strip():
+        problems.append("Password cannot be blank.")
+    elif len(password) < MIN_PASSWORD_LENGTH:
         problems.append(
             f"Password must be at least {MIN_PASSWORD_LENGTH} characters long."
         )
@@ -97,7 +101,10 @@ def authenticate(conn, email: str, password: str) -> dict:
     Side effects follow the lockout rules above.
     On success, issues a session token stored in the DB with expiry.
     """
-    normalized_email = (email or "").strip().lower()
+    if not isinstance(email, str) or not isinstance(password, str):
+        logger.info("Login failed: malformed credentials")
+        raise AuthenticationError(GENERIC_LOGIN_ERROR)
+    normalized_email = email.strip().lower()
     user = repository.get_auth_user_by_email(conn, normalized_email)
     if user is None:
         logger.info("Login failed: unknown email")
@@ -180,6 +187,14 @@ def get_session_user(conn, user_id: int, token: str | None = None) -> dict | Non
     Returns None when the user no longer exists or has been deactivated,
     so a stale in-memory session can never keep working.
     """
+    if (
+        isinstance(user_id, bool)
+        or not isinstance(user_id, int)
+        or user_id <= 0
+        or not isinstance(token, str)
+        or not token
+    ):
+        return None
     user = repository.get_user_by_id(conn, user_id)
     if user is None or not user["active"]:
         return None

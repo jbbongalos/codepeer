@@ -18,8 +18,10 @@ from typing import Any
 
 try:
     from src.data import repository
+    from src.services.validation import positive_id
 except ImportError:  # Running with src/ itself on sys.path
     from data import repository
+    from services.validation import positive_id
 
 VALID_STATUSES = ("Requested", "Accepted", "Declined", "Completed")
 
@@ -122,6 +124,10 @@ class MatchService:
 def request_match(conn, learner_id: int, helper_id: int, skill_id: int, actor_id=None) -> int:
     """Create a match request after enforcing actor identity and permission."""
     actor_id = learner_id if actor_id is None else actor_id
+    learner_id = positive_id(learner_id, "Learner ID")
+    helper_id = positive_id(helper_id, "Helper ID")
+    skill_id = positive_id(skill_id, "Skill ID")
+    actor_id = positive_id(actor_id, "Actor ID")
     try:
         from src.security.rbac import require_permission
     except ImportError:
@@ -131,10 +137,41 @@ def request_match(conn, learner_id: int, helper_id: int, skill_id: int, actor_id
     require_permission(conn, actor_id, "match.request")
     if learner_id == helper_id:
         raise SeparationOfDutiesError("A user cannot request themselves as a peer.")
+    learner = repository.get_user_by_id(conn, learner_id)
+    helper = repository.get_user_by_id(conn, helper_id)
+    if learner is None or learner["role"] not in {"student", "helper"}:
+        raise ValueError("Only students can request peer matches.")
+    if helper is None:
+        raise ValueError("The selected peer does not exist.")
+    if not helper["active"]:
+        raise ValueError("The selected peer is inactive.")
+    if helper["role"] not in {"student", "helper"}:
+        raise ValueError("Only students can be selected as peer helpers.")
+    if not repository.skill_exists(conn, skill_id):
+        raise ValueError("The selected skill does not exist.")
+    learner_score = repository.get_latest_assessment_score(
+        conn, learner_id, skill_id
+    )
+    if learner_score is None:
+        raise ValueError("Take an assessment in this skill before requesting a peer.")
+    helper_score = repository.get_latest_assessment_score(
+        conn, helper_id, skill_id
+    )
+    if helper_score is None or helper_score < 80:
+        raise ValueError("The selected peer is not assessed as strong in this skill.")
+    if helper_id in repository.get_blocked_ids(conn):
+        raise ValueError("The selected peer cannot receive match requests.")
+    if repository.has_active_match_request(conn, learner_id, helper_id, skill_id):
+        raise ValueError(
+            "You already have an active request with this peer for this skill."
+        )
     return repository.add_match(conn, learner_id, helper_id, skill_id)
 
 
 def update_match_status_with_check(conn, match_id, new_status):
+    match_id = positive_id(match_id, "Match ID")
+    if not isinstance(new_status, str):
+        raise InvalidTransition("Select a valid match status.")
     match = repository.get_match(conn, match_id)
     if match is None:
         raise KeyError(f"Match {match_id} not found")

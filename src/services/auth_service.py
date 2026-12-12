@@ -7,11 +7,15 @@ if __package__ == "src.services":
     from src.data import repository
     from src.security import audit, crypto
     from src.security.auth import authenticate, validate_password
+    from src.services.validation import display_name as validate_display_name
+    from src.services.validation import email_address
 else:  # Running with src/ itself on sys.path
     from auth import hash_password
     from data import repository
     from security import audit, crypto
     from security.auth import authenticate, validate_password
+    from services.validation import display_name as validate_display_name
+    from services.validation import email_address
 
 
 class RegistrationError(ValueError):
@@ -30,12 +34,11 @@ def register_account(conn, display_name: str, email: str, password: str) -> dict
     bypass them. The first account receives the administrator role; later
     public registrations receive the least-privileged student role.
     """
-    name = (display_name or "").strip()
-    address = (email or "").strip().lower()
-    if not name:
-        raise RegistrationError("Please enter your display name.")
-    if "@" not in address or "." not in address.rsplit("@", 1)[-1]:
-        raise RegistrationError("Please enter a valid email address.")
+    try:
+        name = validate_display_name(display_name)
+        address = email_address(email)
+    except (TypeError, ValueError) as exc:
+        raise RegistrationError(str(exc)) from exc
     password_problems = validate_password(password or "")
     if password_problems:
         raise RegistrationError(password_problems[0])
@@ -80,7 +83,13 @@ def register_user(conn, display_name: str, email: str, password: str) -> dict:
 
 def logout_account(conn, user_id: int, session_token: str | None) -> bool:
     """Revoke the caller's current database session and audit the event."""
-    if not session_token:
+    if (
+        isinstance(user_id, bool)
+        or not isinstance(user_id, int)
+        or user_id <= 0
+        or not isinstance(session_token, str)
+        or not session_token
+    ):
         return False
     current = repository.get_session_credentials(conn, user_id)
     if not current or not current["session_token"]:

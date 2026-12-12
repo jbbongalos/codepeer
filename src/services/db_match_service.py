@@ -19,9 +19,11 @@ import logging
 if __package__ == "src.services":
     from src.data import repository
     from src.security import audit
+    from src.services.validation import positive_id
 else:  # Running with src/ itself on sys.path
     from data import repository
     from security import audit
+    from services.validation import positive_id
 
 logger = logging.getLogger("CodePeer")
 
@@ -55,6 +57,10 @@ def change_status(
 
     Returns True on success. Raises ValueError/ PermissionError on failure.
     """
+    match_id = positive_id(match_id, "Match ID")
+    actor_id = positive_id(actor_id, "Actor ID")
+    if not isinstance(new_status, str):
+        raise InvalidTransition("Select a valid match status.")
     match = repository.get_match(conn, match_id)
     if match is None:
         raise KeyError(f"Match {match_id} not found")
@@ -170,6 +176,10 @@ def get_match_counts(conn, actor_id, user_id=None):
 
 def undo_status(conn, match_id: int, prior_status: str, actor_id: int) -> bool:
     """Restore a just-changed status only for a party with current permission."""
+    match_id = positive_id(match_id, "Match ID")
+    actor_id = positive_id(actor_id, "Actor ID")
+    if not isinstance(prior_status, str) or prior_status not in VALID_STATUSES:
+        raise InvalidTransition("Unknown prior status.")
     match = repository.get_match(conn, match_id)
     if match is None:
         raise KeyError(f"Match {match_id} not found")
@@ -181,8 +191,6 @@ def undo_status(conn, match_id: int, prior_status: str, actor_id: int) -> bool:
     except ImportError:
         from security.rbac import require_permission
     require_permission(conn, actor_id, require)
-    if prior_status not in VALID_STATUSES:
-        raise InvalidTransition("Unknown prior status.")
     if prior_status == "Accepted" and actor_id != match["helper_id"]:
         raise SeparationOfDutiesError("Only the helper may restore an accepted state.")
     repository.update_match_status(conn, match_id, prior_status)

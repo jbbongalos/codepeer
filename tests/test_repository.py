@@ -106,10 +106,14 @@ def test_request_match_raises_on_self_request():
 
 
 def test_request_match_saves_match():
+    from src.data.repository import save_assessment
+
     conn = make_conn()
     ana = add_user(conn, "Ana", "ana@example.com", hash_password("password123"))
     ben = add_user(conn, "Ben", "ben@example.com", hash_password("password123"))
     skill_id = add_skill(conn, "Python loops")
+    save_assessment(conn, ana, skill_id, 45)
+    save_assessment(conn, ben, skill_id, 90)
 
     from src.services.match_service import request_match
     match_id = request_match(conn, ana, ben, skill_id)

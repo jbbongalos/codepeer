@@ -4,7 +4,6 @@ try:
     # Running from project root (e.g. under pytest): src/ is a package on sys.path
     from src.data.db import connect, create_schema
     from src.data.repository import (
-        add_skill,
         get_blocked_ids,
         get_candidates,
         get_skill_id,
@@ -21,7 +20,6 @@ except ImportError:
     # Running with src/ itself on sys.path (packaged Flet app):
     from data.db import connect, create_schema
     from data.repository import (
-        add_skill,
         get_blocked_ids,
         get_candidates,
         get_skill_id,
@@ -71,7 +69,7 @@ class AssessmentViewModel(ViewModelBase):
             create_schema(conn)
             skill_id = get_skill_id(conn, skill_name)
             if skill_id is None:
-                skill_id = add_skill(conn, skill_name)
+                raise ValueError(f"Unknown skill: {skill_name!r}")
 
             from src.services.admin_service import create_assessment
             actor_id = getattr(self.page, "current_user_id", None)
