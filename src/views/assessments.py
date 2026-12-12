@@ -20,6 +20,7 @@ from utils.design_system import (
     WEIGHT_SEMIBOLD,
     accent_button,
     avatar,
+    busy_state,
     card,
     create_dropdown,
     create_text_field,
@@ -28,6 +29,7 @@ from utils.design_system import (
     empty_state,
     get_snackbar_style,
     icon_box,
+    loading_indicator,
     mono,
     page_header,
     page_layout,
@@ -264,11 +266,12 @@ def assessments_view(page: ft.Page) -> ft.Container:
             page.update()
             return
 
-        result = assessment_vm.create_assessment(
-            current_user_id,
-            skill_name,
-            score,
-        )
+        with busy_state(page, add_assessment_btn, assessment_busy):
+            result = assessment_vm.create_assessment(
+                current_user_id,
+                skill_name,
+                score,
+            )
 
         if result >= 0:
             snack = get_snackbar_style(f"Assessment saved for {skill_name}: {score}")
@@ -289,6 +292,15 @@ def assessments_view(page: ft.Page) -> ft.Container:
         on_click=on_add_assessment,
         width=220,
         height=50,
+    )
+    assessment_busy = ft.Row(
+        controls=[
+            loading_indicator(size=18, color=BLUE_50),
+            ft.Text("Saving...", size=12, color=TEXT_ON_DARK_DIM),
+        ],
+        visible=False,
+        spacing=SPACE_SM,
+        vertical_alignment=ft.CrossAxisAlignment.CENTER,
     )
 
     # Initial data load
@@ -362,7 +374,13 @@ def assessments_view(page: ft.Page) -> ft.Container:
                 ),
                 ft.Container(height=SPACE_MD),
                 ft.Row(
-                    controls=[ft.Container(expand=True), add_assessment_btn],
+                    controls=[
+                        ft.Container(expand=True),
+                        assessment_busy,
+                        add_assessment_btn,
+                    ],
+                    spacing=SPACE_SM,
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
                 ),
             ],
             spacing=SPACE_XS,

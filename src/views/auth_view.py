@@ -40,6 +40,7 @@ from utils.design_system import (
     TEXT_ON_DARK_DIM,
     TEXT_PRIMARY,
     TEXT_TERTIARY,
+    busy_state,
     code_window,
     create_text_field,
     deep_gradient,
@@ -48,6 +49,7 @@ from utils.design_system import (
     get_snackbar_style,
     hard_shadow,
     icon_box,
+    loading_indicator,
     logo_mark,
     mono,
     primary_button,
@@ -149,37 +151,39 @@ def auth_view(page: ft.Page, on_success: callable) -> ft.Container:
             error("Please enter both email and password")
             return
 
-        try:
-            conn = connect()
+        # bcrypt verification is the slow part: show progress meanwhile.
+        with busy_state(page, si_button, si_busy):
             try:
-                row = conn.execute(
-                    "SELECT id, display_name, password_hash FROM users "
-                    "WHERE email = ?",
-                    (email,),
-                ).fetchone()
-            finally:
-                conn.close()
-        except (sqlite3.Error, OSError):
-            error("Unable to sign in right now. Please try again.")
-            return
-
-        if row:
-            if not verify_password(password, row["password_hash"]):
-                error("Incorrect password. Please try again.")
+                conn = connect()
+                try:
+                    row = conn.execute(
+                        "SELECT id, display_name, password_hash FROM users "
+                        "WHERE email = ?",
+                        (email,),
+                    ).fetchone()
+                finally:
+                    conn.close()
+            except (sqlite3.Error, OSError):
+                error("Unable to sign in right now. Please try again.")
                 return
-            page.data = {
-                "authenticated": True,
-                "user": {
-                    "id": row["id"],
-                    "display_name": row["display_name"],
-                    "email": email,
-                },
-            }
-            page.current_user_id = row["id"]
-            success(f"Welcome back, {row['display_name']}!")
-            on_success()
-        else:
-            error("Email not found. Please sign up first.")
+
+            if row:
+                if not verify_password(password, row["password_hash"]):
+                    error("Incorrect password. Please try again.")
+                    return
+                page.data = {
+                    "authenticated": True,
+                    "user": {
+                        "id": row["id"],
+                        "display_name": row["display_name"],
+                        "email": email,
+                    },
+                }
+                page.current_user_id = row["id"]
+                success(f"Welcome back, {row['display_name']}!")
+                on_success()
+            else:
+                error("Email not found. Please sign up first.")
 
     def on_sign_up(e):
         name = su_name.value.strip() if su_name.value else ""
@@ -203,34 +207,39 @@ def auth_view(page: ft.Page, on_success: callable) -> ft.Container:
             error("Please accept the Terms of Service")
             return
 
-        password_hash = hash_password(password)
+        # bcrypt hashing is the slow part: show progress meanwhile.
+        with busy_state(page, su_button, su_busy):
+            password_hash = hash_password(password)
 
-        try:
-            conn = connect()
             try:
-                existing = conn.execute(
-                    "SELECT id FROM users WHERE email = ?", (email,)
-                ).fetchone()
-                if existing:
-                    error("An account with this email already exists")
-                    return
-                add_user(conn, name, email, password_hash)
-            finally:
-                conn.close()
-        except sqlite3.IntegrityError:
-            error("An account with this email already exists")
-            return
-        except (sqlite3.Error, OSError):
-            error("Unable to create your account right now. Please try again.")
-            return
+                conn = connect()
+                try:
+                    existing = conn.execute(
+                        "SELECT id FROM users WHERE email = ?", (email,)
+                    ).fetchone()
+                    if existing:
+                        error("An account with this email already exists")
+                        return
+                    add_user(conn, name, email, password_hash)
+                finally:
+                    conn.close()
+            except sqlite3.IntegrityError:
+                error("An account with this email already exists")
+                return
+            except (sqlite3.Error, OSError):
+                error(
+                    "Unable to create your account right now. "
+                    "Please try again."
+                )
+                return
 
-        su_name.value = ""
-        su_email.value = ""
-        su_password.value = ""
-        su_confirm.value = ""
-        su_terms.value = False
-        success(f"Account created for {name}! Please sign in.")
-        show_sign_in(None)
+            su_name.value = ""
+            su_email.value = ""
+            su_password.value = ""
+            su_confirm.value = ""
+            su_terms.value = False
+            success(f"Account created for {name}! Please sign in.")
+            show_sign_in(None)
 
     # Demo accounts are auto-seeded on first run (see main.py +
     # data.demo_seed.seed_if_empty); hint them only when present.
@@ -258,6 +267,41 @@ def auth_view(page: ft.Page, on_success: callable) -> ft.Container:
     )
 
     # ---------------- Forms ----------------
+    si_button = primary_button(
+        "Sign in",
+        icon=ft.Icons.ARROW_FORWARD,
+        on_click=on_sign_in,
+        width=form_width,
+        height=50,
+    )
+    si_busy = ft.Row(
+        controls=[
+            loading_indicator(size=18),
+            ft.Text("Signing in...", size=12, color=TEXT_TERTIARY),
+        ],
+        visible=False,
+        alignment=ft.MainAxisAlignment.CENTER,
+        spacing=SPACE_SM,
+        width=form_width,
+    )
+    su_button = primary_button(
+        "Create account",
+        icon=ft.Icons.PERSON_ADD,
+        on_click=on_sign_up,
+        width=form_width,
+        height=50,
+    )
+    su_busy = ft.Row(
+        controls=[
+            loading_indicator(size=18),
+            ft.Text("Creating account...", size=12, color=TEXT_TERTIARY),
+        ],
+        visible=False,
+        alignment=ft.MainAxisAlignment.CENTER,
+        spacing=SPACE_SM,
+        width=form_width,
+    )
+
     sign_in_col = ft.Column(
         controls=[
             eyebrow("// welcome back", color=BLUE_600),
@@ -289,13 +333,8 @@ def auth_view(page: ft.Page, on_success: callable) -> ft.Container:
                 padding=ft.Padding(SPACE_SM, 0, SPACE_SM, 0),
             ),
             ft.Container(height=SPACE_SM),
-            primary_button(
-                "Sign in",
-                icon=ft.Icons.ARROW_FORWARD,
-                on_click=on_sign_in,
-                width=form_width,
-                height=50,
-            ),
+            si_button,
+            si_busy,
             ft.Text(
                 f"Demo: demo.alice@codepeer.dev · {DEMO_PASSWORD}",
                 size=11,
@@ -339,13 +378,8 @@ def auth_view(page: ft.Page, on_success: callable) -> ft.Container:
                 width=form_width,
                 padding=ft.Padding(SPACE_XS, SPACE_XS, SPACE_XS, SPACE_XS),
             ),
-            primary_button(
-                "Create account",
-                icon=ft.Icons.PERSON_ADD,
-                on_click=on_sign_up,
-                width=form_width,
-                height=50,
-            ),
+            su_button,
+            su_busy,
             ft.Row(
                 [
                     ft.Text(

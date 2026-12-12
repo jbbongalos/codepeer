@@ -20,6 +20,7 @@ from utils.design_system import (
     TEXT_TERTIARY,
     WEIGHT_BOLD,
     avatar,
+    busy_state,
     card,
     chip,
     create_text_field,
@@ -27,6 +28,7 @@ from utils.design_system import (
     empty_state,
     get_snackbar_style,
     icon_box,
+    loading_indicator,
     mono,
     page_header,
     page_layout,
@@ -97,17 +99,20 @@ def matching_view(page: ft.Page) -> ft.Container:
         spacing=SPACE_MD,
     )
 
-    def _request_mentorship(e, mentor_id, skill_name, mentor_name):
+    def _request_mentorship(
+        e, mentor_id, skill_name, mentor_name, button=None, indicator=None
+    ):
         """Persist a match request through the ViewModel/service."""
-        try:
-            matching_vm.request_match(learner_id, mentor_id, skill_name)
-        except ValueError as exc:
-            snack = get_snackbar_style(str(exc), CORAL_DARK)
-        else:
-            snack = get_snackbar_style(
-                f"Request sent to {mentor_name} for {skill_name}!",
-                BLUE_600,
-            )
+        with busy_state(page, button, indicator):
+            try:
+                matching_vm.request_match(learner_id, mentor_id, skill_name)
+            except ValueError as exc:
+                snack = get_snackbar_style(str(exc), CORAL_DARK)
+            else:
+                snack = get_snackbar_style(
+                    f"Request sent to {mentor_name} for {skill_name}!",
+                    BLUE_600,
+                )
         page.show_dialog(snack)
         page.update()
 
@@ -118,7 +123,20 @@ def matching_view(page: ft.Page) -> ft.Container:
         bg, fg = AVATAR_PALETTE[index % len(AVATAR_PALETTE)]
 
         def on_request(e, mid=mentor_id, name=display_name):
-            _request_mentorship(e, mid, skill_name, name)
+            _request_mentorship(
+                e, mid, skill_name, name, request_btn, request_busy
+            )
+
+        request_btn = primary_button(
+            "Request match",
+            icon=ft.Icons.SEND,
+            on_click=on_request,
+            height=40,
+        )
+        request_busy = ft.Row(
+            controls=[loading_indicator(size=18)],
+            visible=False,
+        )
 
         return card(
             ft.Row(
@@ -161,12 +179,8 @@ def matching_view(page: ft.Page) -> ft.Container:
                         spacing=SPACE_XS,
                         expand=True,
                     ),
-                    primary_button(
-                        "Request match",
-                        icon=ft.Icons.SEND,
-                        on_click=on_request,
-                        height=40,
-                    ),
+                    request_btn,
+                    request_busy,
                 ],
                 spacing=SPACE_MD,
                 vertical_alignment=ft.CrossAxisAlignment.CENTER,
