@@ -21,15 +21,47 @@ def add_user(
     email: str,
     password_hash: str,
     role: str = "student",
+    email_encrypted: str | None = None,
 ) -> int:
-    """Insert a user with hashed password and return the new user's id."""
+    """Insert a user with a hash and optional encrypted email copy."""
     cur = conn.execute(
-        "INSERT INTO users (display_name, email, password_hash, role) "
-        "VALUES (?, ?, ?, ?)",
-        (display_name, email, password_hash, role),
+        "INSERT INTO users "
+        "(display_name, email, password_hash, role, email_encrypted) "
+        "VALUES (?, ?, ?, ?, ?)",
+        (display_name, email, password_hash, role, email_encrypted),
     )
     conn.commit()
     return cur.lastrowid
+
+
+def count_users(conn: sqlite3.Connection) -> int:
+    """Return the number of registered accounts, active or inactive."""
+    row = conn.execute("SELECT COUNT(*) AS count FROM users").fetchone()
+    return int(row["count"])
+
+
+def get_session_credentials(
+    conn: sqlite3.Connection, user_id: int
+) -> dict | None:
+    """Return the session token and expiry for session revocation checks."""
+    row = conn.execute(
+        "SELECT session_token, session_expires FROM users WHERE id = ?",
+        (user_id,),
+    ).fetchone()
+    return dict(row) if row else None
+
+
+def revoke_session(
+    conn: sqlite3.Connection, user_id: int, expected_token: str
+) -> bool:
+    """Clear a session only if its token still matches the caller's token."""
+    cur = conn.execute(
+        "UPDATE users SET session_token = NULL, session_expires = NULL "
+        "WHERE id = ? AND session_token = ?",
+        (user_id, expected_token),
+    )
+    conn.commit()
+    return cur.rowcount == 1
 
 
 def add_skill(conn: sqlite3.Connection, name: str) -> int:
