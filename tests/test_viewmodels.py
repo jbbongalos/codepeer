@@ -2,6 +2,7 @@
 
 import pytest
 
+from src import viewmodels
 from src.viewmodels import AssessmentViewModel, MatchingViewModel, WorkflowViewModel
 from src.viewmodels.match_workflow import change_status
 from src.viewmodels.matching import suggest_peers, weakest_skill
@@ -87,6 +88,21 @@ def test_assessment_vm_suggest_peers_uses_min_score():
     assert result == []
 
 
+def test_assessment_vm_includes_user_id_in_loaded_assessments(monkeypatch):
+    from src.data.db import connect
+    from src.data.repository import add_skill, add_user, save_assessment
+
+    conn = connect(":memory:")
+    user_id = add_user(conn, "Ana", "ana@example.com", "password-hash")
+    skill_id = add_skill(conn, "Python")
+    save_assessment(conn, user_id, skill_id, 90)
+    monkeypatch.setattr(viewmodels, "connect", lambda: conn)
+
+    vm = AssessmentViewModel(page=None)
+
+    assert next(iter(vm.assessments.values()))["user_id"] == user_id
+
+
 def test_assessment_vm_suggest_peers_limits_results():
     vm = AssessmentViewModel(page=None)
     candidates = [peer(i, 90) for i in range(2, 8)]
@@ -117,3 +133,50 @@ def test_weakest_skill_in_assessment_vm():
     vm = AssessmentViewModel(page=None)
     assert vm.get_weakest_skill({"Python": 45, "SQL": 60}) == "Python"
     assert vm.get_weakest_skill({}) is None
+
+
+def _seed_vm_conn(monkeypatch, tmp_path):
+    from src.data.db import connect as real_connect
+    from src.data.repository import add_skill, add_user
+
+    db_file = str(tmp_path / "test.db")
+    conn = real_connect(db_file)
+    ana = add_user(conn, "Ana", "ana@example.com", "password-hash")
+    ben = add_user(conn, "Ben", "ben@example.com", "password-hash")
+    add_skill(conn, "Python")
+    conn.close()
+    # Each connect() must yield a fresh connection (ViewModels close theirs).
+    monkeypatch.setattr(viewmodels, "connect", lambda: real_connect(db_file))
+    return db_file, ana, ben
+
+
+def test_request_match_persists_and_rejects_duplicate(monkeypatch, tmp_path):
+    from src.data.db import connect as real_connect
+
+    db_file, ana, ben = _seed_vm_conn(monkeypatch, tmp_path)
+    vm = MatchingViewModel(page=None)
+
+    match_id = vm.request_match(ana, ben, "Python")
+    assert match_id is not None and match_id > 0
+
+    from src.data.repository import list_matches
+
+    conn = real_connect(db_file)
+    rows = list_matches(conn, ana)
+    conn.close()
+    assert len(rows) == 1
+    assert rows[0]["skill_name"] == "Python"
+    assert rows[0]["status"] == "Requested"
+
+    with pytest.raises(ValueError, match="already have an active request"):
+        vm.request_match(ana, ben, "Python")
+
+
+def test_request_match_rejects_self_and_unknown_skill(monkeypatch, tmp_path):
+    _db_file, ana, _ben = _seed_vm_conn(monkeypatch, tmp_path)
+    vm = MatchingViewModel(page=None)
+
+    with pytest.raises(ValueError, match="cannot request yourself"):
+        vm.request_match(ana, ana, "Python")
+    with pytest.raises(ValueError, match="Unknown skill"):
+        vm.request_match(ana, _ben, "Rust")

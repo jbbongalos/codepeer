@@ -1,20 +1,56 @@
-"""My Mentorships screen - shows match requests and status."""
+"""My Matches screen - shows match requests and status."""
 
 import flet as ft
 
+from utils.design_system import (
+    BLUE_50,
+    BLUE_600,
+    BLUE_800,
+    BORDER,
+    CARD,
+    CORAL_DARK,
+    RADIUS_FULL,
+    RADIUS_MD,
+    SPACE_LG,
+    SPACE_MD,
+    SPACE_SM,
+    SPACE_XL,
+    SPACE_XS,
+    TEXT_PRIMARY,
+    TEXT_TERTIARY,
+    WEIGHT_BOLD,
+    avatar,
+    card,
+    chip,
+    divider,
+    empty_state,
+    get_dialog_style,
+    get_snackbar_style,
+    mono,
+    page_header,
+    page_layout,
+    primary_button,
+    secondary_button,
+    status_pill,
+    stepper,
+    text_button,
+    text_title_large,
+)
 from viewmodels.match_workflow import change_status
 
+STATUSES = ["Requested", "Accepted", "Declined", "Completed"]
 
-def matches_view(page: ft.Page) -> ft.Column:
-    """Return the My Mentorships screen."""
+
+def matches_view(page: ft.Page) -> ft.Container:
+    """Return the My Matches screen."""
+    from data.db import connect, create_schema
     from data.repository import list_matches
 
     # In a real app, we'd get the current user's ID from session/auth
     # For now, use a placeholder user_id
-    user_id = 1
+    user_id = getattr(page, "current_user_id", 1)
 
     # Fetch matches involving this user
-    from data.db import connect, create_schema
     conn = connect()
     try:
         create_schema(conn)
@@ -22,96 +58,402 @@ def matches_view(page: ft.Page) -> ft.Column:
     finally:
         conn.close()
 
-    # Build match cards
-    match_cards = []
-    for match in matches:
+    state = {"filter": "All", "last_match_id": None, "last_prev_status": None}
+
+    def _update_match_status(match_id: int, new_status: str):
+        """Update match status in database."""
+        conn = connect()
+        try:
+            create_schema(conn)
+            from data.repository import update_match_status
+
+            update_match_status(conn, match_id, new_status)
+        finally:
+            conn.close()
+
+    def _undo_last_change(e):
+        """Roll back the most recent status change made in this session.
+
+        Bypasses the transition rules on purpose (like the service-layer
+        undo stack): it restores the status this user just changed from.
+        """
+        mid = state["last_match_id"]
+        prev = state["last_prev_status"]
+        if mid is None or prev is None:
+            snack = get_snackbar_style(
+                "Nothing to undo yet — change a status first."
+            )
+            page.show_dialog(snack)
+            page.update()
+            return
+        _update_match_status(mid, prev)
+        for m in matches:
+            if m.get("id") == mid:
+                m["status"] = prev
+        state["last_match_id"] = None
+        state["last_prev_status"] = None
+        snack = get_snackbar_style(
+            f"Undone — match #{mid} restored to {prev}.", BLUE_600
+        )
+        page.show_dialog(snack)
+        render_filters()
+        render_list()
+        page.update()
+
+    def _on_action(e, match_id, status):
+        """Show the match details dialog (any status)."""
+        conn = connect()
+        try:
+            create_schema(conn)
+            from data.repository import get_match
+
+            match = get_match(conn, match_id)
+        finally:
+            conn.close()
+
+        if match:
+            dialog = get_dialog_style(
+                "Match Details",
+                ft.Column(
+                    controls=[
+                        ft.Row(
+                            controls=[
+                                mono(
+                                    "MATCH ID:",
+                                    size=11,
+                                    color=TEXT_TERTIARY,
+                                ),
+                                ft.Text(
+                                    str(match["id"]),
+                                    size=13,
+                                    weight=ft.FontWeight.W_500,
+                                    color=TEXT_PRIMARY,
+                                ),
+                            ],
+                            spacing=SPACE_SM,
+                        ),
+                        ft.Row(
+                            controls=[
+                                mono(
+                                    "LEARNER:",
+                                    size=11,
+                                    color=TEXT_TERTIARY,
+                                ),
+                                ft.Text(
+                                    match["learner_name"],
+                                    size=13,
+                                    weight=ft.FontWeight.W_500,
+                                    color=TEXT_PRIMARY,
+                                ),
+                            ],
+                            spacing=SPACE_SM,
+                        ),
+                        ft.Row(
+                            controls=[
+                                mono(
+                                    "HELPER:",
+                                    size=11,
+                                    color=TEXT_TERTIARY,
+                                ),
+                                ft.Text(
+                                    match["helper_name"],
+                                    size=13,
+                                    weight=ft.FontWeight.W_500,
+                                    color=TEXT_PRIMARY,
+                                ),
+                            ],
+                            spacing=SPACE_SM,
+                        ),
+                        ft.Row(
+                            controls=[
+                                mono(
+                                    "SKILL:",
+                                    size=11,
+                                    color=TEXT_TERTIARY,
+                                ),
+                                ft.Text(
+                                    str(
+                                        match.get("skill_name")
+                                        or match.get("skill_id", "")
+                                    ),
+                                    size=13,
+                                    weight=ft.FontWeight.W_500,
+                                    color=TEXT_PRIMARY,
+                                ),
+                            ],
+                            spacing=SPACE_SM,
+                        ),
+                        ft.Row(
+                            controls=[
+                                mono(
+                                    "STATUS:",
+                                    size=11,
+                                    color=TEXT_TERTIARY,
+                                ),
+                                status_pill(match["status"]),
+                            ],
+                            spacing=SPACE_SM,
+                            vertical_alignment=(
+                                ft.CrossAxisAlignment.CENTER
+                            ),
+                        ),
+                    ],
+                    spacing=SPACE_MD,
+                    tight=True,
+                ),
+                [
+                    text_button(
+                        "Close", on_click=lambda e: page.pop_dialog()
+                    )
+                ],
+            )
+            page.show_dialog(dialog)
+        page.update()
+
+    def _build_match_card(match):
         match_id = match.get("id", 0)
-        learner_name = match.get("learner_name", "Apprentice")
-        helper_name = match.get("helper_name", "Mentor")
-        skill = match.get("skill_id", "")
+        learner_name = match.get("learner_name", "Learner")
+        helper_name = match.get("helper_name", "Helper")
+        skill = match.get("skill_name") or f"Skill #{match.get('skill_id', '')}"
         status = match.get("status", "Requested")
 
-        # Color code status
-        status_colors = {
-            "Requested": ft.Colors.ORANGE_600,
-            "Accepted": ft.Colors.GREEN_600,
-            "Declined": ft.Colors.RED_600,
-            "Completed": ft.Colors.BLUE_600,
-        }
-        status_color = status_colors.get(status, ft.Colors.GREY_600)
+        def on_status_change(e, mid=match_id, curr=status, m=match):
+            new_status = e.control.value
+            try:
+                new_valid_status = change_status(curr, new_status)
+                _update_match_status(mid, new_valid_status)
+                state["last_match_id"] = mid
+                state["last_prev_status"] = curr
+                m["status"] = new_valid_status
+                snack = get_snackbar_style(
+                    f"Status updated to {new_valid_status}"
+                )
+                page.show_dialog(snack)
+                render_filters()
+                render_list()
+            except ValueError as exc:
+                # Revert dropdown on invalid transition
+                e.control.value = curr
+                snack = get_snackbar_style(str(exc), CORAL_DARK)
+                page.show_dialog(snack)
+            page.update()
 
-        match_cards.append(
-            ft.Card(
-                content=ft.Container(
-                    content=ft.Column(
+        def on_action(e, mid=match_id, curr=status):
+            _on_action(e, mid, curr)
+
+        if state["last_match_id"] == match_id:
+            # This card was just changed — offer a real rollback.
+            action_button = primary_button(
+                "Undo",
+                icon=ft.Icons.UNDO,
+                on_click=_undo_last_change,
+                height=40,
+            )
+        else:
+            action_button = secondary_button(
+                "View Details",
+                icon=ft.Icons.VISIBILITY,
+                on_click=on_action,
+                height=40,
+            )
+
+        return card(
+            ft.Column(
+                controls=[
+                    ft.Row(
                         controls=[
-                            ft.ListTile(
-                                title=ft.Text(f"{learner_name} ↔ {helper_name}"),
-                                subtitle=ft.Text(f"Skill: {skill}"),
-                                leading=ft.Icon(ft.Icons.HANDSHAKE, color=status_color),
+                            avatar(
+                                learner_name,
+                                size=48,
+                                bg=BLUE_50,
+                                fg=BLUE_800,
                             ),
-                            ft.Row(
+                            ft.Icon(
+                                ft.Icons.ARROW_FORWARD,
+                                size=18,
+                                color=TEXT_TERTIARY,
+                            ),
+                            avatar(
+                                helper_name,
+                                size=48,
+                                bg=BLUE_50,
+                                fg=BLUE_600,
+                            ),
+                            ft.Column(
                                 controls=[
-                                    ft.Text("Status:", weight=ft.FontWeight.BOLD),
-                                    ft.Dropdown(
-                                        value=status,
-                                        options=[
-                                            ft.dropdown.Option("Requested"),
-                                            ft.dropdown.Option("Accepted"),
-                                            ft.dropdown.Option("Declined"),
-                                            ft.dropdown.Option("Completed"),
+                                    ft.Row(
+                                        controls=[
+                                            text_title_large(
+                                                f"{learner_name} → {helper_name}"
+                                            ),
+                                            chip(
+                                                str(skill),
+                                                bg=BLUE_50,
+                                                fg=BLUE_600,
+                                                icon=ft.Icons.PSYCHOLOGY,
+                                            ),
                                         ],
-                                        on_change=lambda e, mid=match_id, curr=status:
-                                            change_status(e, mid, curr),
-                                        width=120,
+                                        spacing=SPACE_SM,
+                                        vertical_alignment=(
+                                            ft.CrossAxisAlignment.CENTER
+                                        ),
                                     ),
-                                    ft.ElevatedButton(
-                                        "Undo" if status != "Completed" else "View",
-                                        on_click=lambda e, mid=match_id: _on_undo(e, mid),
-                                    ),
+                                    stepper(status),
                                 ],
-                                spacing=8,
+                                spacing=SPACE_XS,
+                                expand=True,
                             ),
+                            status_pill(status),
                         ],
-                        spacing=8,
+                        spacing=SPACE_MD,
+                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
                     ),
-                    padding=16,
-                ),
-                elevation=2,
+                    ft.Container(height=SPACE_SM),
+                    divider(),
+                    ft.Container(height=SPACE_SM),
+                    ft.Row(
+                        controls=[
+                            mono(
+                                "STATUS",
+                                size=10,
+                                color=TEXT_TERTIARY,
+                                weight=WEIGHT_BOLD,
+                            ),
+                            ft.Dropdown(
+                                value=status,
+                                options=[
+                                    ft.dropdown.Option(s) for s in STATUSES
+                                ],
+                                on_select=on_status_change,
+                                width=160,
+                                bgcolor=CARD,
+                                border_color=BORDER,
+                                focused_border_color=BLUE_600,
+                                border_radius=RADIUS_MD,
+                                border_width=1.5,
+                                focused_border_width=2,
+                                content_padding=ft.Padding(
+                                    SPACE_SM, SPACE_XS, SPACE_SM, SPACE_XS
+                                ),
+                                text_size=13,
+                            ),
+                            ft.Container(expand=True),
+                            action_button,
+                        ],
+                        spacing=SPACE_SM,
+                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                    ),
+                ],
+                spacing=SPACE_XS,
             )
         )
 
-    return ft.Column(
+    # Filter chips + list containers (rebuilt by render_* below)
+    filter_row = ft.Row(
+        controls=[],
+        spacing=SPACE_SM,
+        vertical_alignment=ft.CrossAxisAlignment.CENTER,
+    )
+    list_container = ft.Column(spacing=SPACE_MD)
+
+    def _counts():
+        counts = {"All": len(matches)}
+        for status in STATUSES:
+            counts[status] = sum(
+                1 for m in matches if m.get("status", "Requested") == status
+            )
+        return counts
+
+    def _filter_chip(label):
+        is_active = state["filter"] == label
+
+        def _pick(e, f=label):
+            state["filter"] = f
+            render_filters()
+            render_list()
+            page.update()
+
+        return ft.Container(
+            content=chip(
+                f"{label} · {_counts()[label]}",
+                bg=BLUE_800 if is_active else BLUE_50,
+                fg="#FFFFFF" if is_active else BLUE_800,
+            ),
+            on_click=_pick,
+            ink=True,
+            border_radius=RADIUS_FULL,
+        )
+
+    def render_filters():
+        filter_row.controls = [
+            _filter_chip(label) for label in ["All", *STATUSES]
+        ]
+
+    def render_list():
+        if not matches:
+            list_container.controls = [
+                card(
+                    empty_state(
+                        ft.Icons.HANDSHAKE,
+                        "No matches yet",
+                        "Find peers on the 'Find Peers' page and send "
+                        "match requests to start building your learning "
+                        "connections.",
+                    ),
+                    padding=SPACE_XL,
+                )
+            ]
+            return
+
+        active = state["filter"]
+        filtered = [
+            m
+            for m in matches
+            if active == "All" or m.get("status", "Requested") == active
+        ]
+        if filtered:
+            list_container.controls = [
+                _build_match_card(m) for m in filtered
+            ]
+        else:
+            list_container.controls = [
+                card(
+                    empty_state(
+                        ft.Icons.SEARCH_OFF,
+                        "Nothing here yet",
+                        f"There are no matches with status '{active}' "
+                        "right now.",
+                    ),
+                    padding=SPACE_XL,
+                )
+            ]
+
+    render_filters()
+    render_list()
+
+    match_count_chip = chip(
+        f"{len(matches)} match{'es' if len(matches) != 1 else ''}",
+        bg=BLUE_50,
+        fg=BLUE_800,
+        icon=ft.Icons.HANDSHAKE,
+    )
+
+    content = ft.Column(
         controls=[
-            ft.Text("My Mentorships", size=24, weight=ft.FontWeight.BOLD),
-            ft.Text(
-                "Requests involving you as mentor or apprentice.",
-                size=14,
-                color=ft.Colors.GREY_600,
+            page_header(
+                "My Matches",
+                subtitle="Requests involving you as learner or helper.",
+                eyebrow_text="// matches",
+                trailing=match_count_chip,
             ),
-            ft.Divider(height=24),
-            ft.Text(
-                f"Found {len(matches)} mentorship request(s)",
-                size=16,
-                weight=ft.FontWeight.W_500,
-            ),
-            ft.Divider(height=24),
-            ft.Column(
-                controls=match_cards,
-                spacing=16,
-                scroll=ft.ScrollMode.AUTO,
-            ),
+            ft.Container(height=SPACE_LG),
+            filter_row,
+            ft.Container(height=SPACE_LG),
+            list_container,
         ],
-        expand=True,
+        spacing=SPACE_XS,
         scroll=ft.ScrollMode.AUTO,
+        expand=True,
     )
 
-
-def _on_undo(e, match_id):
-    """Handle undo button click."""
-    e.page.snack_bar = ft.SnackBar(
-        content=ft.Text(f"Action for match {match_id}"),
-        action="OK",
-    )
-    e.page.snack_bar.open = True
-    e.page.update()
+    return page_layout(content, padding=SPACE_XL)
