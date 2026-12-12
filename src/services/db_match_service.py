@@ -121,6 +121,53 @@ def change_status(
     return True
 
 
+def _require_view_access(conn, actor_id, owner_id=None, match=None):
+    """Shared read gate: match.view_own for own records, else view_all."""
+    try:
+        from src.security.rbac import has_permission
+    except ImportError:
+        from security.rbac import has_permission
+    if has_permission(conn, actor_id, "match.view_all"):
+        return
+    if owner_id is not None and actor_id == owner_id and has_permission(
+        conn, actor_id, "match.view_own"
+    ):
+        return
+    if match is not None and actor_id in (match["learner_id"], match["helper_id"]) \
+            and has_permission(conn, actor_id, "match.view_own"):
+        return
+    raise PermissionError("You don't have permission to view this match data.")
+
+
+def list_matches_for_actor(conn, actor_id, user_id=None):
+    """List matches for ``user_id`` (default: actor) through the gate."""
+    owner_id = actor_id if user_id is None else user_id
+    _require_view_access(conn, actor_id, owner_id=owner_id)
+    return repository.list_matches(conn, owner_id)
+
+
+def get_match_for_actor(conn, actor_id, match_id):
+    """Fetch one match if the actor is a party or holds match.view_all."""
+    match = repository.get_match(conn, match_id)
+    if match is None:
+        raise KeyError(f"Match {match_id} not found")
+    _require_view_access(conn, actor_id, match=match)
+    return match
+
+
+def get_match_counts(conn, actor_id, user_id=None):
+    """Match counts by status through the summary.view gate."""
+    try:
+        from src.security.rbac import require_permission
+    except ImportError:
+        from security.rbac import require_permission
+    require_permission(conn, actor_id, "summary.view")
+    owner_id = actor_id if user_id is None else user_id
+    if owner_id != actor_id:
+        _require_view_access(conn, actor_id, owner_id=owner_id)
+    return repository.match_counts(conn, owner_id)
+
+
 def undo_status(conn, match_id: int, prior_status: str, actor_id: int) -> bool:
     """Restore a just-changed status only for a party with current permission."""
     match = repository.get_match(conn, match_id)

@@ -59,7 +59,8 @@ def home_view(page: ft.Page) -> ft.Container:
         skill_count = 0
         all_assessments = []
 
-    current_user_id = getattr(page, "current_user_id", 1) or 1
+    # Fail closed: never fall back to user 1 when there is no session.
+    current_user_id = getattr(page, "current_user_id", None)
     my_assessments = [
         a for a in all_assessments if a.get("user_id") == current_user_id
     ]

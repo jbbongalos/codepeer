@@ -43,7 +43,9 @@ DEMO_USERS = [
     ("Dan Kim", "demo.dan@codepeer.dev"),
 ]
 
-DEMO_PASSWORD = "CodePeer-Demo-2026!"
+# No default demo password exists in source (combined guide Section 3.1):
+# seed_demo() requires a caller-supplied password, e.g. the interactive
+# prompt in scripts/seed_demo.py. The packaged app never seeds demo data.
 DEMO_SKILLS = ["Python", "SQL", "Git", "JavaScript"]
 
 # email -> [(skill, score), ...]  (80+ = eligible mentor in that skill)
@@ -89,14 +91,21 @@ def seed_demo(db_path: str | None = None, password: str | None = None) -> dict:
     Returns a summary dict with ``*_created`` counts (0 when already seeded).
     """
     if not password:
-        password = DEMO_PASSWORD
+        raise ValueError(
+            "seed_demo requires an explicit password; there is no default "
+            "demo password in source."
+        )
     if __package__ == "src.data":
+        from src.security import crypto
         from src.security.auth import validate_password
     else:
-        from security.auth import validate_password
+        from security import crypto  # type: ignore
+        from security.auth import validate_password  # type: ignore
     problems = validate_password(password)
     if problems:
         raise ValueError(problems[0])
+    # Demo accounts get the same encrypted-email copy as real registrations.
+    fernet = crypto.get_fernet(crypto.load_keys(db_path))
     conn = connect(db_path)
     try:
         create_schema(conn)
@@ -110,16 +119,21 @@ def seed_demo(db_path: str | None = None, password: str | None = None) -> dict:
         user_ids = {}
         for name, email in DEMO_USERS:
             existing = get_user_by_email(conn, email)
+            encrypted_email = crypto.encrypt_field(fernet, email)
             if existing:
                 user_ids[email] = existing["id"]
                 conn.execute(
-                    "UPDATE users SET password_hash = ?, failed_login_attempts = 0, "
+                    "UPDATE users SET password_hash = ?, email_encrypted = ?, "
+                    "failed_login_attempts = 0, "
                     "locked_until = NULL, session_token = NULL, session_expires = NULL "
                     "WHERE id = ?",
-                    (password_hash, existing["id"]),
+                    (password_hash, encrypted_email, existing["id"]),
                 )
             else:
-                user_ids[email] = add_user(conn, name, email, password_hash)
+                user_ids[email] = add_user(
+                    conn, name, email, password_hash,
+                    email_encrypted=encrypted_email,
+                )
                 summary["users_created"] += 1
         conn.commit()
 
@@ -168,8 +182,13 @@ def seed_demo(db_path: str | None = None, password: str | None = None) -> dict:
         conn.close()
 
 
-def seed_if_empty(db_path: str | None = None) -> bool:
-    """Seed an empty database or repair a database containing only demo users."""
+def seed_if_empty(db_path: str | None = None, password: str | None = None) -> bool:
+    """Seed an empty database or repair a database containing only demo users.
+
+    Source-run helper only: the packaged app must not call this (first run
+    creates the administrator through the sign-up view, with no default
+    password). ``password`` is required whenever seeding is needed.
+    """
     conn = connect(db_path)
     try:
         create_schema(conn)
@@ -195,7 +214,12 @@ def seed_if_empty(db_path: str | None = None) -> bool:
         not emails.issubset(demo_emails) or initialized
     ):
         return False
-    seed_demo(db_path=db_path, password=DEMO_PASSWORD)
+    if not password:
+        raise ValueError(
+            "seed_if_empty requires an explicit password; there is no "
+            "default demo password in source."
+        )
+    seed_demo(db_path=db_path, password=password)
     return True
 
 

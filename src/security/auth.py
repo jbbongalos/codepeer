@@ -106,12 +106,20 @@ def authenticate(conn, email: str, password: str) -> dict:
     # Deactivated accounts explain nothing and are never let in.
     if not user["active"]:
         logger.info("Login failed: inactive account user_id=%s", user["id"])
+        audit.log_event(
+            conn, user["id"], "login_failed", "auth",
+            {"reason": "inactive"},
+        )
         raise AuthenticationError(GENERIC_LOGIN_ERROR)
 
     # Clear a lockout whose time has already passed, then re-check.
     repository._clear_expired_lockout(conn, user)
     if is_locked_out(conn, user):
         logger.info("Login failed: account locked user_id=%s", user["id"])
+        audit.log_event(
+            conn, user["id"], "login_failed", "auth",
+            {"reason": "locked"},
+        )
         raise AuthenticationError(GENERIC_LOGIN_ERROR)
 
     if not verify_password(password, user["password_hash"]):
@@ -135,6 +143,11 @@ def authenticate(conn, email: str, password: str) -> dict:
                 attempts,
             )
         repository.record_failed_login(conn, user["id"], locked_until)
+        audit.log_event(
+            conn, user["id"], "login_failed", "auth",
+            {"reason": "locked" if locked_until else "wrong_password",
+             "failed_attempts": attempts},
+        )
         raise AuthenticationError(GENERIC_LOGIN_ERROR)
 
     repository.reset_login_attempts(conn, user["id"])

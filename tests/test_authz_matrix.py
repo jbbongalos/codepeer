@@ -63,27 +63,40 @@ def test_rbac_catalog_has_at_least_4_roles_and_12_permissions():
 
 
 def test_every_role_permission_pair_matches_schema():
+    """Exact role x permission matrix (schema.sql is the source of truth)."""
     conn = make_conn()
-    for role in ALL_ROLES:
-        uid = make_user(conn, email=f"{role}@example.com", role=role)
-        perms = get_user_permissions(conn, uid)
-        assert perms, f"{role} should have at least one permission"
-        for perm in ALL_PERMISSIONS:
-            assert perm in perms or perm not in perms  # sanity: no crash
-    # Spot-check the guide's minimums.
-    perms_by_role = {
-        role: get_user_permissions(
-            conn, make_user(conn, email=f"check-{role}@example.com", role=role)
-        )
-        for role in ALL_ROLES
+    expected = {
+        "student": {
+            "assessment.create", "assessment.view_own", "skill.view",
+            "peer.find", "match.request", "match.respond", "match.complete",
+            "match.view_own", "report.create", "summary.view",
+        },
+        "helper": {
+            "assessment.create", "assessment.view_own", "skill.create",
+            "skill.view", "peer.find", "match.request", "match.respond",
+            "match.complete", "match.view_own", "report.create",
+            "summary.view",
+        },
+        "admin": {
+            "assessment.create", "assessment.view_own", "assessment.view_all",
+            "skill.create", "skill.view", "peer.find", "match.request",
+            "match.respond", "match.complete", "match.view_own",
+            "match.view_all", "report.create", "report.moderate",
+            "user.create", "user.manage", "summary.view", "security.backup",
+        },
+        "auditor": {
+            "skill.view", "assessment.view_all", "match.view_all",
+            "summary.view", "audit.view",
+        },
     }
-    assert "match.request" in perms_by_role["student"]
-    assert "user.manage" in perms_by_role["admin"]
-    assert "audit.view" in perms_by_role["auditor"]
-    assert "audit.view" not in perms_by_role["admin"]
-    assert "match.request" not in perms_by_role["auditor"]
-    assert "skill.create" in perms_by_role["helper"]
-    assert "skill.create" not in perms_by_role["student"]
+    assert set(expected) == set(ALL_ROLES)
+    for role, want in expected.items():
+        uid = make_user(conn, email=f"{role}@example.com", role=role)
+        got = get_user_permissions(conn, uid)
+        assert got == frozenset(want), f"{role}: extra={got - want} missing={want - got}"
+        # Every catalogued permission is a clean yes/no for every role.
+        for perm in ALL_PERMISSIONS:
+            assert has_permission(conn, uid, perm) == (perm in want)
 
 
 def test_inactive_user_has_no_permissions():

@@ -2,13 +2,7 @@
 
 from src.auth import verify_password
 from src.data.db import connect
-from src.data.demo_seed import (
-    DEMO_PASSWORD,
-    DEMO_USERS,
-    reset_demo,
-    seed_demo,
-    seed_if_empty,
-)
+from src.data.demo_seed import DEMO_USERS, reset_demo, seed_demo, seed_if_empty
 from src.data.repository import (
     add_user,
     get_user_by_email,
@@ -17,6 +11,7 @@ from src.data.repository import (
 )
 
 DEMO_TEST_PASSWORD = "Demo-seed-password-2026!"
+REPAIR_PASSWORD = "Repair-password-2026!"
 
 
 def _db(tmp_path, monkeypatch):
@@ -76,9 +71,20 @@ def test_seed_is_idempotent_and_password_verifies(tmp_path, monkeypatch):
     assert bob is not None
 
 
+def test_seed_demo_requires_explicit_password(tmp_path, monkeypatch):
+    """No default demo password exists in source (combined guide 3.1)."""
+    _db(tmp_path, monkeypatch)
+    import pytest
+
+    with pytest.raises(ValueError):
+        seed_demo()
+    with pytest.raises(ValueError):
+        seed_if_empty()
+
+
 def test_demo_password_actually_signs_in(tmp_path, monkeypatch):
     _db(tmp_path, monkeypatch)
-    seed_demo()
+    seed_demo(password=DEMO_TEST_PASSWORD)
 
     from src.data.db import connect as connect2
 
@@ -88,14 +94,14 @@ def test_demo_password_actually_signs_in(tmp_path, monkeypatch):
         ("demo.alice@codepeer.dev",),
     ).fetchone()
     conn.close()
-    assert verify_password(DEMO_PASSWORD, row["password_hash"])
+    assert verify_password(DEMO_TEST_PASSWORD, row["password_hash"])
 
 
 def test_seed_if_empty_creates_default_accounts(tmp_path, monkeypatch):
     _db(tmp_path, monkeypatch)
 
-    assert seed_if_empty() is True
-    assert seed_if_empty() is False
+    assert seed_if_empty(password=REPAIR_PASSWORD) is True
+    assert seed_if_empty(password=REPAIR_PASSWORD) is False
 
     conn = connect()
     alice = conn.execute(
@@ -104,7 +110,7 @@ def test_seed_if_empty_creates_default_accounts(tmp_path, monkeypatch):
     ).fetchone()
     conn.close()
     assert alice is not None
-    assert verify_password(DEMO_PASSWORD, alice["password_hash"])
+    assert verify_password(REPAIR_PASSWORD, alice["password_hash"])
 
 
 def test_seed_if_empty_repairs_existing_demo_credentials(tmp_path, monkeypatch):
@@ -115,7 +121,7 @@ def test_seed_if_empty_repairs_existing_demo_credentials(tmp_path, monkeypatch):
     conn.commit()
     conn.close()
 
-    assert seed_if_empty() is True
+    assert seed_if_empty(password=REPAIR_PASSWORD) is True
 
     conn = connect()
     alice = conn.execute(
@@ -124,7 +130,7 @@ def test_seed_if_empty_repairs_existing_demo_credentials(tmp_path, monkeypatch):
     ).fetchone()
     conn.close()
     assert alice is not None
-    assert verify_password(DEMO_PASSWORD, alice["password_hash"])
+    assert verify_password(REPAIR_PASSWORD, alice["password_hash"])
     assert not verify_password(DEMO_TEST_PASSWORD, alice["password_hash"])
 
 

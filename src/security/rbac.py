@@ -60,11 +60,29 @@ def has_permission(conn, user_id: int, permission: str) -> bool:
 
 
 def require_permission(conn, user_id: int, permission: str) -> None:
-    """Raise PermissionDeniedError unless the user holds the permission."""
+    """Raise PermissionDeniedError unless the user holds the permission.
+
+    Denials are written to the tamper-evident audit log as well as the
+    application log (combined guide Section 5.1: OK and DENY entries),
+    so forced-browsing / escalation attempts leave evidence.
+    """
     if not has_permission(conn, user_id, permission):
         logger.warning(
             "Permission denied: user_id=%s permission=%s", user_id, permission
         )
+        if isinstance(user_id, int):
+            try:
+                if __package__ == "src.security":
+                    from src.security import audit
+                else:  # Running with src/ itself on sys.path
+                    from security import audit  # type: ignore
+            except ImportError:  # pragma: no cover - audit always imports
+                audit = None  # type: ignore
+            if audit is not None:
+                audit.log_event(
+                    conn, user_id, "permission_denied", permission,
+                    {"permission": permission},
+                )
         raise PermissionDeniedError(
             f"User {user_id} does not have permission '{permission}'."
         )

@@ -18,6 +18,7 @@ import hashlib
 import hmac
 import os
 import secrets
+import sqlite3
 from pathlib import Path
 
 from cryptography.fernet import Fernet
@@ -58,6 +59,63 @@ def _database_exists(db_path=None) -> bool:
     return (folder / "codepeer.db").exists()
 
 
+def _database_has_data(db_path=None) -> bool:
+    """Return True when the DB holds data that keys actually protect.
+
+    That means any Fernet-encrypted field (users.email_encrypted) or any
+    audit-log row. Two legacy cases therefore still count as first run
+    and may safely generate keys:
+    - a just-created schema-only database (first-run probe), and
+    - a pre-encryption database with plaintext users but no encrypted
+      fields and no audit rows yet (nothing would be orphaned).
+    Once encrypted data or audit entries exist, a missing key fails
+    closed. Unreadable DB -> assume protected data (fail closed).
+    """
+    if db_path and db_path != ":memory:":
+        path = Path(db_path)
+    else:
+        base = os.environ.get("FLET_APP_STORAGE_DATA")
+        folder = Path(base) if base else Path.home() / ".codepeer"
+        path = folder / "codepeer.db"
+    if not path.exists():
+        return False
+    try:
+        conn = sqlite3.connect(str(path))
+        try:
+            tables = {
+                row[0]
+                for row in conn.execute(
+                    "SELECT name FROM sqlite_master WHERE type = 'table'"
+                ).fetchall()
+            }
+            if "audit_log" in tables:
+                count = conn.execute(
+                    "SELECT COUNT(*) FROM audit_log"
+                ).fetchone()[0]
+                if count:
+                    return True
+            if "users" in tables:
+                columns = {
+                    row[1]
+                    for row in conn.execute(
+                        "PRAGMA table_info(users)"
+                    ).fetchall()
+                }
+                if "email_encrypted" in columns:
+                    count = conn.execute(
+                        "SELECT COUNT(*) FROM users "
+                        "WHERE email_encrypted IS NOT NULL "
+                        "AND email_encrypted != ''"
+                    ).fetchone()[0]
+                    if count:
+                        return True
+            return False
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return True
+
+
 def load_keys(db_path=None) -> dict:
     """Load all keys, generating them only on a true first run.
 
@@ -91,7 +149,7 @@ def load_keys(db_path=None) -> dict:
             token.encode(),
         )
 
-    if _database_exists(db_path):
+    if _database_exists(db_path) and _database_has_data(db_path):
         raise CryptoKeyError(
             "CodePeer keys are missing but a database already exists. "
             "Refusing to invent new keys over existing data. Restore "

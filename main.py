@@ -11,7 +11,6 @@ sys.path.insert(
 
 from app_info import APP_NAME, APP_VERSION
 from data.db import connect, create_schema
-from data.demo_seed import seed_if_empty
 from security.auth import get_session_user
 from utils.design_system import (
     BLUE_50,
@@ -28,7 +27,9 @@ from utils.design_system import (
 )
 from utils.logging_setup import setup_logging
 from views.about import about_view
+from views.admin import admin_view
 from views.assessments import assessments_view
+from views.audit_viewer import audit_viewer_view
 from views.auth_view import auth_view
 from views.home import home_view
 from views.matches import matches_view
@@ -43,6 +44,8 @@ NAV_ITEMS = [
     (ft.Icons.ASSESSMENT, "Assessments", "assessments"),
     (ft.Icons.LIST, "Skills", "skills"),
     (ft.Icons.BAR_CHART, "Summary", "summary"),
+    (ft.Icons.MANAGE_ACCOUNTS, "Admin", "admin"),
+    (ft.Icons.FACT_CHECK, "Audit Log", "audit-log"),
     (ft.Icons.INFO, "About", "about"),
 ]
 
@@ -53,6 +56,8 @@ VIEWS = [
     assessments_view,
     skills_view,
     summary_view,
+    admin_view,
+    audit_viewer_view,
     about_view,
 ]
 
@@ -76,10 +81,11 @@ def main(page: ft.Page):
         ]
         conn.close()
         logger.info("Database schema ready. Tables: %s", tables)
-        # First run: load demo accounts; repair them on a demo-only database.
-        # Never add demo accounts to a database that contains real users.
-        if seed_if_empty():
-            logger.info("Demo accounts seeded (first run).")
+        # First run (combined guide Section 3.1): no accounts exist, so the
+        # sign-up view bootstraps the first account as administrator with a
+        # user-chosen password -- there is no default password. Fictional
+        # demo data is created only from source via scripts/seed_demo.py,
+        # never automatically by the packaged app.
     except (sqlite3.Error, OSError, RuntimeError) as exc:
         logger.error("Schema setup failed: %s", exc)
 
@@ -216,8 +222,17 @@ def main(page: ft.Page):
                 ft.Container(height=26),
                 mono("// WORKSPACE", size=10, color="#A3B7CA"),
                 ft.Container(height=10),
-                ft.Column(controls=nav_controls, spacing=4),
-                ft.Container(expand=True),
+                # Scrollable nav region: with 9 items the list can exceed
+                # short windows; the profile/footer stay pinned below
+                # instead of being pushed off-screen.
+                ft.Container(
+                    expand=True,
+                    content=ft.Column(
+                        controls=nav_controls,
+                        spacing=4,
+                        scroll=ft.ScrollMode.AUTO,
+                    ),
+                ),
                 divider(color="#7593AF55"),
                 ft.Container(height=14),
                 ft.Row(

@@ -1,13 +1,16 @@
 """Verify MVVM layering: Views -> ViewModels -> Services -> Repositories -> DB.
 
 Checks that:
-- Views do not import from data/ or services/
+- Views do not import data.repository (direct SQL/data access for any
+  operation). Views may open a connection (data.db) and call the service
+  gate, which is the single place that decides access (guide 5.1).
 - ViewModels do not import flet
 - Services do not import views
 
 This check is BLOCKING (exit 1 on violations) per the combined guide
 Section 5.1: every protected operation must go through the service gate.
-Exceptions are listed explicitly below with rationale.
+Known debt: some ViewModels still read via the repository for display
+data (user/skill lists); protected writes go through services.
 """
 
 import ast
@@ -34,11 +37,14 @@ def check_file(path, forbidden_imports):
                 if mod.startswith(forbidden):
                     VIOLATIONS.append(f"{path}: imports {mod} (forbidden: {forbidden})")
 
-# Views should not import data or services directly (except via viewmodels)
+# Views must not touch the repository directly; services are the gate.
 for root, dirs, files in os.walk("src/views"):
     for f in files:
         if f.endswith(".py"):
-            check_file(os.path.join(root, f), ["data.", "services.", "data", "services"])
+            check_file(
+                os.path.join(root, f),
+                ["data.repository", "src.data.repository"],
+            )
 
 # ViewModels should not import flet
 for root, dirs, files in os.walk("src/viewmodels"):

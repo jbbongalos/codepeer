@@ -139,4 +139,4 @@ the IAS rules. See docs/contribution_and_ai_statement.md.
 
 ## Version
 
-0.9.0
+1.0.0

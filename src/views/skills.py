@@ -34,7 +34,46 @@ from utils.design_system import (
 )
 from viewmodels import AssessmentViewModel, SkillsViewModel
 
+try:
+    from security.rbac import get_permissions
+except ImportError:  # Running as src.views.skills (tests / source imports)
+    from src.security.rbac import get_permissions
+
 logger = logging.getLogger(__name__)
+
+
+def _actor_permissions(page) -> frozenset:
+    """Return the signed-in actor's current permissions, read from the DB.
+
+    Used only to decide which manager controls to *show*. The service
+    layer re-checks the same permissions on every action, so hiding a
+    button is a convenience, not the control (combined guide 5.1).
+    Fails closed (no buttons) when there is no session.
+    """
+    actor_id = getattr(page, "current_user_id", None)
+    if not actor_id:
+        return frozenset()
+    try:
+        from data.db import connect, create_schema
+
+        conn = connect()
+        try:
+            create_schema(conn)
+            return get_permissions(conn, actor_id)
+        finally:
+            conn.close()
+    except (ImportError, sqlite3.Error, OSError):
+        try:
+            from src.data.db import connect, create_schema
+
+            conn = connect()
+            try:
+                create_schema(conn)
+                return get_permissions(conn, actor_id)
+            finally:
+                conn.close()
+        except (ImportError, sqlite3.Error, OSError):
+            return frozenset()
 
 
 def skills_view(page: ft.Page) -> ft.Container:
@@ -180,50 +219,70 @@ def skills_view(page: ft.Page) -> ft.Container:
     # Initial data load
     _refresh_skills_view(page, assessment_vm, skills_vm)
 
-    # Manage buttons
-    add_user_btn = secondary_button(
-        "Add User",
-        icon=ft.Icons.PERSON_ADD,
-        on_click=lambda e: _add_user_dialog(
-            page, assessment_vm, skills_vm, _refresh_skills_view
-        ),
-        width=160,
-        height=44,
-    )
+    # Manage buttons — manager actions are for permitted roles only:
+    # Add User needs user.create (admin), Add Skill needs skill.create
+    # (helper/admin). Normal students see neither button. The service
+    # layer still enforces both permissions if a dialog were invoked.
+    permissions = _actor_permissions(page)
+    manage_controls = []
 
-    add_skill_btn = secondary_button(
-        "Add Skill",
-        icon=ft.Icons.ADD_BOX,
-        on_click=lambda e: _add_skill_dialog(
-            page, assessment_vm, skills_vm, _refresh_skills_view
-        ),
-        width=160,
-        height=44,
-    )
-
-    # Manage row card
-    manage_card = card(
-        ft.Column(
-            controls=[
-                section_title(
-                    "01",
-                    "Manage data",
-                    "Add new users or skills to the system.",
+    if "user.create" in permissions:
+        manage_controls.append(
+            secondary_button(
+                "Add User",
+                icon=ft.Icons.PERSON_ADD,
+                on_click=lambda e: _add_user_dialog(
+                    page, assessment_vm, skills_vm, _refresh_skills_view
                 ),
-                ft.Row(
-                    controls=[add_user_btn, add_skill_btn],
-                    spacing=SPACE_MD,
-                ),
-            ],
-            spacing=SPACE_MD,
+                width=160,
+                height=44,
+            )
         )
+
+    if "skill.create" in permissions:
+        manage_controls.append(
+            secondary_button(
+                "Add Skill",
+                icon=ft.Icons.ADD_BOX,
+                on_click=lambda e: _add_skill_dialog(
+                    page, assessment_vm, skills_vm, _refresh_skills_view
+                ),
+                width=160,
+                height=44,
+            )
+        )
+
+    # Section numbers are assigned dynamically: when the Manage card is
+    # hidden (no manager permission), Skill library becomes 01 instead
+    # of starting at 02.
+    library_no = "02" if manage_controls else "01"
+    recent_no = "03" if manage_controls else "02"
+
+    # Manage row card — omitted entirely for actors with neither
+    # manager permission (normal students/helpers-auditors as applicable).
+    manage_card = (
+        card(
+            ft.Column(
+                controls=[
+                    section_title(
+                        "01",
+                        "Manage data",
+                        "Add new users or skills to the system.",
+                    ),
+                    ft.Row(controls=manage_controls, spacing=SPACE_MD),
+                ],
+                spacing=SPACE_MD,
+            )
+        )
+        if manage_controls
+        else None
     )
 
     # Skill library grid section
     library_section = ft.Column(
         controls=[
             section_title(
-                "02",
+                library_no,
                 "Skill library",
                 "Average score and top scorer for every skill.",
             ),
@@ -237,7 +296,7 @@ def skills_view(page: ft.Page) -> ft.Container:
         ft.Column(
             controls=[
                 section_title(
-                    "03",
+                    recent_no,
                     "Recent assessments",
                     "Latest scores across every learner.",
                 ),
@@ -248,17 +307,20 @@ def skills_view(page: ft.Page) -> ft.Container:
         )
     )
 
+    content_controls = [
+        page_header(
+            "Skills",
+            subtitle="Browse the skill library and see who tops each skill.",
+            eyebrow_text="// skill library",
+        ),
+        library_section,
+        recent_card,
+    ]
+    if manage_card is not None:
+        content_controls.insert(1, manage_card)
+
     content = ft.Column(
-        controls=[
-            page_header(
-                "Skills",
-                subtitle="Browse the skill library and see who tops each skill.",
-                eyebrow_text="// skill library",
-            ),
-            manage_card,
-            library_section,
-            recent_card,
-        ],
+        controls=content_controls,
         spacing=SPACE_XL,
         scroll=ft.ScrollMode.AUTO,
         expand=True,
@@ -320,13 +382,25 @@ def _add_user_dialog(page: ft.Page, assessment_vm, skills_vm, refresh_fn):
             return
 
         try:
-            from auth import hash_password
+            try:
+                from services.admin_service import create_user
+            except ImportError:
+                from src.services.admin_service import create_user
             from data.db import connect, create_schema
-            from data.repository import add_user
+
             conn = connect()
             try:
                 create_schema(conn)
-                add_user(conn, name, email, hash_password(password))
+                # Permission-checked service gate (IAS): only actors with
+                # user.create may add accounts; password policy and audit
+                # are enforced there, not in this view.
+                create_user(
+                    conn,
+                    getattr(page, "current_user_id", None),
+                    name,
+                    email,
+                    password,
+                )
             finally:
                 conn.close()
             snack = get_snackbar_style(f"User '{name}' added")
@@ -335,6 +409,11 @@ def _add_user_dialog(page: ft.Page, assessment_vm, skills_vm, refresh_fn):
         except sqlite3.IntegrityError:
             snack = get_snackbar_style(
                 "An account with this email already exists"
+            )
+            page.show_dialog(snack)
+        except PermissionError:
+            snack = get_snackbar_style(
+                "You don't have permission to add users."
             )
             page.show_dialog(snack)
         except (OSError, RuntimeError, ValueError) as exc:
@@ -386,25 +465,38 @@ def _add_skill_dialog(page: ft.Page, assessment_vm, skills_vm, refresh_fn):
             page.update()
             return
         try:
+            try:
+                from services.admin_service import (
+                    add_skill as gated_add_skill,
+                )
+            except ImportError:
+                from src.services.admin_service import (
+                    add_skill as gated_add_skill,
+                )
             from data.db import connect, create_schema
-            from data.repository import add_skill, get_skill_id
+
             conn = connect()
             try:
                 create_schema(conn)
-                added = get_skill_id(conn, skill_name) is None
-                if added:
-                    add_skill(conn, skill_name)
+                # Permission-checked service gate (IAS skill.create);
+                # a duplicate name raises IntegrityError, caught below.
+                gated_add_skill(
+                    conn,
+                    getattr(page, "current_user_id", None),
+                    skill_name,
+                )
             finally:
                 conn.close()
-            snack = get_snackbar_style(
-                f"Skill '{skill_name}' added"
-                if added
-                else f"Skill '{skill_name}' already exists"
-            )
+            snack = get_snackbar_style(f"Skill '{skill_name}' added")
             page.show_dialog(snack)
             refresh_fn(page, assessment_vm, skills_vm)
         except sqlite3.IntegrityError:
             snack = get_snackbar_style(f"Skill '{skill_name}' already exists")
+            page.show_dialog(snack)
+        except PermissionError:
+            snack = get_snackbar_style(
+                "You don't have permission to add skills."
+            )
             page.show_dialog(snack)
         except (OSError, RuntimeError, ValueError) as exc:
             snack = get_snackbar_style(f"Error: {exc}")

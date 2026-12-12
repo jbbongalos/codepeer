@@ -222,3 +222,10 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 docs/combined-project-audit.md
+
+# CodePeer local data / secrets (combined guide Section 6)
+*.db
+codepeer.key
+*.sqlite3-journal
+logs/
+

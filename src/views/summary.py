@@ -36,27 +36,28 @@ logger = logging.getLogger(__name__)
 
 try:
     from data.db import connect, create_schema
-    from data.repository import match_counts
+    from services.db_match_service import get_match_counts
 except ImportError:
     from src.data.db import connect, create_schema
-    from src.data.repository import match_counts
+    from src.services.db_match_service import get_match_counts
 
 
 def summary_view(page: ft.Page) -> ft.Container:
     """Show counts of matches by status for the current user."""
-    user_id = getattr(page, "current_user_id", 1)
+    # Fail closed: never fall back to user 1 when there is no session.
+    user_id = getattr(page, "current_user_id", None)
 
     counts = {"Requested": 0, "Accepted": 0, "Declined": 0, "Completed": 0}
     total = 0
     try:
         conn = connect()
         create_schema(conn)
-        result = match_counts(conn, user_id)
+        result = get_match_counts(conn, user_id, user_id)
         conn.close()
         for k in ("Requested", "Accepted", "Declined", "Completed"):
             counts[k] = result.get(k, 0)
         total = result.get("total", 0)
-    except (sqlite3.Error, OSError) as exc:
+    except (sqlite3.Error, OSError, PermissionError) as exc:
         logger.warning("Could not load summary data: %s", exc)
 
     # Status configurations, coloured with the syntax accents.

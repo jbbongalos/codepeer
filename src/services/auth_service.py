@@ -93,6 +93,15 @@ def logout_account(conn, user_id: int, session_token: str | None) -> bool:
     return True
 
 
+def demo_account_exists(conn, email: str) -> bool:
+    """Return True if an account with ``email`` exists (sign-in hint only).
+
+    Lets the auth view check for seeded demo accounts without importing
+    the repository (guide Section 5.1 layering).
+    """
+    return repository.get_user_by_email(conn, (email or "").strip().lower()) is not None
+
+
 def logout_user(conn, user_id: int, session_token: str | None) -> bool:
     """Public service name for revoking the current user's session."""
     return logout_account(conn, user_id, session_token)

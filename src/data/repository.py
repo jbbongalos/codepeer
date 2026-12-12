@@ -138,6 +138,18 @@ def activate_user(conn: sqlite3.Connection, user_id: int) -> bool:
     return update_user(conn, user_id, active=1)
 
 
+def set_user_password(conn: sqlite3.Connection, user_id: int, password_hash: str) -> bool:
+    """Set a new password hash; clear lockout and revoke the session."""
+    cur = conn.execute(
+        "UPDATE users SET password_hash = ?, failed_login_attempts = 0, "
+        "locked_until = NULL, session_token = NULL, session_expires = NULL "
+        "WHERE id = ?",
+        (password_hash, user_id),
+    )
+    conn.commit()
+    return cur.rowcount > 0
+
+
 def set_user_role(conn: sqlite3.Connection, user_id: int, role: str) -> bool:
     """Set a user's role. Returns True if a row was updated."""
     cur = conn.execute("UPDATE users SET role = ? WHERE id = ?", (role, user_id))
