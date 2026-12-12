@@ -334,7 +334,7 @@ def auth_view(page: ft.Page, on_success: callable) -> ft.Container:
             si_button,
             si_busy,
             ft.Text(
-                f"Demo: demo.alice@codepeer.dev",
+                "Demo: demo.alice@codepeer.dev",
                 size=11,
                 color=TEXT_TERTIARY,
                 text_align=ft.TextAlign.CENTER,
