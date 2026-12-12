@@ -129,7 +129,7 @@ def update_user(
 
 
 def deactivate_user(conn: sqlite3.Connection, user_id: int) -> bool:
-    """Deactivate a user (IAS S1). Returns True if updated."""
+    """Deactivate a user. Returns True if updated."""
     return update_user(conn, user_id, active=0)
 
 
@@ -344,7 +344,7 @@ def get_user_permissions(conn: sqlite3.Connection, user_id: int) -> frozenset[st
     """Return the permission names granted to a user via their role.
 
     Permissions are read from the database on every call so that a role
-    change or deactivation takes effect immediately (guide Section 5.1).
+    change or deactivation takes effect immediately.
     Inactive users have no permissions.
     """
     row = conn.execute(
@@ -393,7 +393,7 @@ def add_report(
     reason: str,
     audit_hmac: str | None = None,
 ) -> int:
-    """File a user report (S5 protected resource). Returns new report id."""
+    """File a user report. Returns new report id."""
     cur = conn.execute(
         "INSERT INTO reports (reporter_id, reported_id, reason, status, audit_hmac) "
         "VALUES (?, ?, ?, 'Open', ?)",

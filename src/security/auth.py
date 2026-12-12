@@ -1,6 +1,6 @@
-"""Authentication service: password policy, login with lockout (IAS S2).
+"""Authentication service: password policy and login with lockout.
 
-Guide requirements implemented here:
+Behavior:
 - bcrypt hashing (re-exported from src.auth.py, the single hashing module)
 - password policy: at least 12 characters, common-password blocklist,
   and the bcrypt 72-byte limit handled explicitly instead of crashing
@@ -10,10 +10,10 @@ Guide requirements implemented here:
 - inactive (deactivated) accounts cannot log in
 - successful login resets the failed counter and clears any lockout
 - an expired lockout clears automatically on the next attempt
-- session tokens with expiry (IAS S3), re-validated against the DB
+- session tokens with expiry, re-validated against the DB
 
-The views must call authenticate() instead of querying users directly,
-so no view ever runs SQL for login (combined guide Section 5.1).
+Views call authenticate() instead of querying users directly, so no
+view ever runs SQL for login.
 """
 
 import logging
@@ -94,7 +94,7 @@ def authenticate(conn, email: str, password: str) -> dict:
 
     Raises AuthenticationError with the generic message on any failure:
     unknown email, wrong password, inactive account, or active lockout.
-    Side effects follow IAS S2 lockout rules.
+    Side effects follow the lockout rules above.
     On success, issues a session token stored in the DB with expiry.
     """
     normalized_email = (email or "").strip().lower()
@@ -175,7 +175,7 @@ def authenticate(conn, email: str, password: str) -> dict:
 
 
 def get_session_user(conn, user_id: int, token: str | None = None) -> dict | None:
-    """Re-read the session user from the database (IAS S3).
+    """Re-read the session user from the database.
 
     Returns None when the user no longer exists or has been deactivated,
     so a stale in-memory session can never keep working.

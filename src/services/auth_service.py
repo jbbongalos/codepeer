@@ -97,7 +97,7 @@ def demo_account_exists(conn, email: str) -> bool:
     """Return True if an account with ``email`` exists (sign-in hint only).
 
     Lets the auth view check for seeded demo accounts without importing
-    the repository (guide Section 5.1 layering).
+    the repository directly.
     """
     return repository.get_user_by_email(conn, (email or "").strip().lower()) is not None
 

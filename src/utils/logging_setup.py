@@ -1,4 +1,4 @@
-"""Logging configuration: writes to a file in the user data folder (R8, quality req).
+"""Logging configuration: writes to a file in the user data folder.
 
 A packaged desktop app has no console, so print() output is lost. We log
 to a file under FLET_APP_STORAGE_DATA (or the OS data folder) instead.

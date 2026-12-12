@@ -81,7 +81,7 @@ def main(page: ft.Page):
         ]
         conn.close()
         logger.info("Database schema ready. Tables: %s", tables)
-        # First run (combined guide Section 3.1): no accounts exist, so the
+        # First run: no accounts exist, so the
         # sign-up view bootstraps the first account as administrator with a
         # user-chosen password -- there is no default password. Fictional
         # demo data is created only from source via scripts/seed_demo.py,
@@ -111,7 +111,7 @@ def main(page: ft.Page):
         return user if isinstance(user, dict) else {}
 
     def session_still_valid() -> bool:
-        """Re-read the session user from the DB (IAS S3).
+        """Re-read the session user from the DB.
 
         A deactivated account, an expired session, or a cleared token
         fails closed here, so every view switch re-checks access.
@@ -352,8 +352,8 @@ def main(page: ft.Page):
             try:
                 content_box.content = VIEWS[index](page)
             except (RuntimeError, ValueError, TypeError):
-                # Full detail goes to the log file only (R8/S8: the user
-                # never sees a traceback or internal error text).
+                # Full detail goes to the log file only: the user
+                # never sees a traceback or internal error text.
                 logger.exception("View failed to load")
                 content_box.content = ft.Container(
                     content=ft.Column(

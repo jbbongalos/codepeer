@@ -3,7 +3,7 @@
 This is the production service layer that replaces the in-memory
 MatchService. All match status changes should pass through here so
 that separation of duties, audit logging, and transition rules are
-enforced in one place (combined guide Section 5.1).
+enforced in one place.
 
 Rules:
 - Only the helper (or an admin) may accept a match request.

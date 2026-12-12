@@ -1,8 +1,7 @@
-"""Gate tests for admin_service / auth_service (IAS G-items).
+"""Gate tests for admin_service / auth_service.
 
-These call the service functions directly as each role, without a window,
-exactly as combined guide Section 5.1 requires. They also cover the
-DENY audit entries written by require_permission.
+These call the service functions directly as each role, without a window.
+They also cover the DENY audit entries written by require_permission.
 """
 
 import pytest
@@ -256,7 +255,7 @@ def test_match_read_helpers_enforce_party_or_view_all():
 
 def test_crypto_generates_keys_for_empty_db_but_not_over_data(tmp_path):
     """First run over a schema-only DB generates keys; over real data it
-    fails closed instead of inventing a new key (guide Section 5.2)."""
+    fails closed instead of inventing a new key."""
     (tmp_path / "a").mkdir()
     (tmp_path / "b").mkdir()
     empty_db = str(tmp_path / "a" / "empty.db")

@@ -47,7 +47,7 @@ def _actor_permissions(page) -> frozenset:
 
     Used only to decide which manager controls to *show*. The service
     layer re-checks the same permissions on every action, so hiding a
-    button is a convenience, not the control (combined guide 5.1).
+    button is a convenience, not the control.
     Fails closed (no buttons) when there is no session.
     """
     actor_id = getattr(page, "current_user_id", None)
@@ -391,7 +391,7 @@ def _add_user_dialog(page: ft.Page, assessment_vm, skills_vm, refresh_fn):
             conn = connect()
             try:
                 create_schema(conn)
-                # Permission-checked service gate (IAS): only actors with
+                # Permission-checked service: only actors with
                 # user.create may add accounts; password policy and audit
                 # are enforced there, not in this view.
                 create_user(
@@ -478,7 +478,7 @@ def _add_skill_dialog(page: ft.Page, assessment_vm, skills_vm, refresh_fn):
             conn = connect()
             try:
                 create_schema(conn)
-                # Permission-checked service gate (IAS skill.create);
+                # Permission-checked service (skill.create);
                 # a duplicate name raises IntegrityError, caught below.
                 gated_add_skill(
                     conn,

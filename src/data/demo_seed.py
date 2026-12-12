@@ -43,7 +43,7 @@ DEMO_USERS = [
     ("Dan Kim", "demo.dan@codepeer.dev"),
 ]
 
-# No default demo password exists in source (combined guide Section 3.1):
+# No default demo password exists in source:
 # seed_demo() requires a caller-supplied password, e.g. the interactive
 # prompt in scripts/seed_demo.py. The packaged app never seeds demo data.
 DEMO_SKILLS = ["Python", "SQL", "Git", "JavaScript"]

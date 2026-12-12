@@ -1,4 +1,4 @@
-"""Audit viewer: read-only tamper-evident trail (IAS S6).
+"""Audit viewer: read-only tamper-evident trail.
 
 Only actors holding audit.view (the auditor role) can open this screen;
 the service gate re-checks that permission from the database and the

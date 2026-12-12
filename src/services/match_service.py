@@ -1,4 +1,4 @@
-"""Match approval workflow (State Option for R6).
+"""Match approval workflow.
 
 State transitions:
     Requested -> Accepted | Declined

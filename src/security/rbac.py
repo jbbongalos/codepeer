@@ -1,8 +1,8 @@
-"""Role-based access control for CodePeer (IAS Track B1 retrofit).
+"""Role-based access control for CodePeer.
 
 Permissions are data: roles and permissions live in the database and are
 read on every check, so changing a role or deactivating a user takes
-effect immediately (combined guide, Section 5.1 and IAS S3/S4).
+effect immediately.
 
 This module is the single permission gate. Views and ViewModels must go
 through the service layer, and service functions call has_permission()
@@ -63,7 +63,7 @@ def require_permission(conn, user_id: int, permission: str) -> None:
     """Raise PermissionDeniedError unless the user holds the permission.
 
     Denials are written to the tamper-evident audit log as well as the
-    application log (combined guide Section 5.1: OK and DENY entries),
+    application log (both allowed and denied attempts are recorded),
     so forced-browsing / escalation attempts leave evidence.
     """
     if not has_permission(conn, user_id, permission):

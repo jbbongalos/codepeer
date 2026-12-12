@@ -1,7 +1,7 @@
-"""Authorization matrix tests for CodePeer (IAS T suite, guide G8).
+"""Authorization matrix tests for CodePeer.
 
 Calls the service functions directly as each role, without opening a
-window, exactly as guide Section 5.1 requires. Covers:
+window. Covers:
 - every role against every permission (positive and negative)
 - the persisted match-status path enforcing separation of duties
 - skills admin functions gated by permission

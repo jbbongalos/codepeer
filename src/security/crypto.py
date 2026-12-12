@@ -1,4 +1,4 @@
-"""Field encryption and key handling for CodePeer (IAS S7, combined guide 5.2).
+"""Field encryption and key handling for CodePeer.
 
 Keys come from the environment first (CODEPEER_FIELD_KEY,
 CODEPEER_AUDIT_KEY, CODEPEER_TOKEN_SECRET). On a true first run (no
@@ -8,7 +8,7 @@ fails closed: a missing key over existing data stops startup and no new
 key is ever created over old data, because encrypted fields and the
 audit chain would become unverifiable.
 
-Confidential fields (classified in docs/security_design.md):
+Confidential fields:
 - ``users.email_encrypted``  -- Fernet-encrypted email address
 - audit log details          -- HMAC-SHA256 integrity key
 """

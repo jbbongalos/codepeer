@@ -1,4 +1,4 @@
-"""Admin view: user management and database backup/restore (IAS S1/S9).
+"""Admin view: user management and database backup/restore.
 
 Every action goes through admin_service, which checks the actor's
 permissions (user.manage / security.backup) from the database and writes

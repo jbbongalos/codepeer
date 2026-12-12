@@ -72,7 +72,7 @@ def test_seed_is_idempotent_and_password_verifies(tmp_path, monkeypatch):
 
 
 def test_seed_demo_requires_explicit_password(tmp_path, monkeypatch):
-    """No default demo password exists in source (combined guide 3.1)."""
+    """No default demo password exists in source."""
     _db(tmp_path, monkeypatch)
     import pytest
 

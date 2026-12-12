@@ -3,14 +3,14 @@
 Checks that:
 - Views do not import data.repository (direct SQL/data access for any
   operation). Views may open a connection (data.db) and call the service
-  gate, which is the single place that decides access (guide 5.1).
+  gate, which is the single place that decides access.
 - ViewModels do not import flet
 - Services do not import views
 
-This check is BLOCKING (exit 1 on violations) per the combined guide
-Section 5.1: every protected operation must go through the service gate.
-Known debt: some ViewModels still read via the repository for display
-data (user/skill lists); protected writes go through services.
+This check is BLOCKING (exit 1 on violations): every protected
+operation must go through the service gate. Known debt: some
+ViewModels still read via the repository for display data (user/skill
+lists); protected writes go through services.
 """
 
 import ast
@@ -63,7 +63,7 @@ if VIOLATIONS:
     for v in VIOLATIONS:
         print(f"  - {v}")
     print("\nRecommendation: Refactor views to use ViewModels/services instead of direct data access.")
-    sys.exit(1)  # Blocking per guide Section 5.1
+    sys.exit(1)  # Blocking: violations fail the check
 else:
     print("All layer checks passed. No violations found.")
     sys.exit(0)

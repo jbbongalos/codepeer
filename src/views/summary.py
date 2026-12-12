@@ -233,7 +233,7 @@ def summary_view(page: ft.Page) -> ft.Container:
         )
     )
 
-    # Counts table (R7): computed values, one row per status.
+    # Counts table: computed values, one row per status.
     table_rows = []
     for status in ("Requested", "Accepted", "Declined", "Completed"):
         share = (counts[status] / total * 100) if total else 0.0
