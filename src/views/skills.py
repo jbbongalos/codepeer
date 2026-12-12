@@ -1,6 +1,7 @@
 """Skills view: the skill library, top scorers, and user/skill management."""
 
 import logging
+import sqlite3
 
 import flet as ft
 
@@ -283,7 +284,7 @@ def _add_user_dialog(page: ft.Page, assessment_vm, skills_vm, refresh_fn):
         keyboard_type=ft.KeyboardType.EMAIL,
     )
     password_input = create_text_field(
-        label="Password (min 8 chars)",
+        label="Password (min 12 chars)",
         hint_text="Enter password",
         width=360,
         prefix_icon=ft.Icons.LOCK,
@@ -293,7 +294,9 @@ def _add_user_dialog(page: ft.Page, assessment_vm, skills_vm, refresh_fn):
 
     def save_user(e):
         name = name_input.value.strip() if name_input.value else ""
-        email = email_input.value.strip() if email_input.value else ""
+        email = (
+            email_input.value.strip().lower() if email_input.value else ""
+        )
         password = password_input.value.strip() if password_input.value else ""
 
         if not name or not email or not password:
@@ -302,8 +305,16 @@ def _add_user_dialog(page: ft.Page, assessment_vm, skills_vm, refresh_fn):
             page.update()
             return
 
-        if len(password) < 8:
-            snack = get_snackbar_style("Password must be at least 8 characters")
+        if "@" not in email or "." not in email.split("@")[-1]:
+            snack = get_snackbar_style("Please enter a valid email address")
+            page.show_dialog(snack)
+            page.update()
+            return
+
+        if len(password) < 12:
+            snack = get_snackbar_style(
+                "Password must be at least 12 characters"
+            )
             page.show_dialog(snack)
             page.update()
             return
@@ -321,6 +332,11 @@ def _add_user_dialog(page: ft.Page, assessment_vm, skills_vm, refresh_fn):
             snack = get_snackbar_style(f"User '{name}' added")
             page.show_dialog(snack)
             refresh_fn(page, assessment_vm, skills_vm)
+        except sqlite3.IntegrityError:
+            snack = get_snackbar_style(
+                "An account with this email already exists"
+            )
+            page.show_dialog(snack)
         except (OSError, RuntimeError, ValueError) as exc:
             snack = get_snackbar_style(f"Error: {exc}")
             page.show_dialog(snack)
@@ -375,13 +391,21 @@ def _add_skill_dialog(page: ft.Page, assessment_vm, skills_vm, refresh_fn):
             conn = connect()
             try:
                 create_schema(conn)
-                if get_skill_id(conn, skill_name) is None:
+                added = get_skill_id(conn, skill_name) is None
+                if added:
                     add_skill(conn, skill_name)
             finally:
                 conn.close()
-            snack = get_snackbar_style(f"Skill '{skill_name}' added")
+            snack = get_snackbar_style(
+                f"Skill '{skill_name}' added"
+                if added
+                else f"Skill '{skill_name}' already exists"
+            )
             page.show_dialog(snack)
             refresh_fn(page, assessment_vm, skills_vm)
+        except sqlite3.IntegrityError:
+            snack = get_snackbar_style(f"Skill '{skill_name}' already exists")
+            page.show_dialog(snack)
         except (OSError, RuntimeError, ValueError) as exc:
             snack = get_snackbar_style(f"Error: {exc}")
             page.show_dialog(snack)
