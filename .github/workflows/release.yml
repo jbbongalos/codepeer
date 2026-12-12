@@ -12,7 +12,7 @@ name: Release packages
 on:
   push:
     tags:
-"v*.."
+      "v*.."
   workflow_dispatch:
     inputs:
       publish_release:
