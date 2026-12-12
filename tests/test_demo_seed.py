@@ -3,7 +3,6 @@
 from src.auth import verify_password
 from src.data.db import connect
 from src.data.demo_seed import (
-    DEMO_PASSWORD,
     DEMO_USERS,
     reset_demo,
     seed_demo,
@@ -16,6 +15,8 @@ from src.data.repository import (
     list_matches,
 )
 
+DEMO_TEST_PASSWORD = "Demo-seed-password-2026!"
+
 
 def _db(tmp_path, monkeypatch):
     monkeypatch.setenv("FLET_APP_STORAGE_DATA", str(tmp_path))
@@ -25,7 +26,7 @@ def _db(tmp_path, monkeypatch):
 def test_seed_creates_users_scores_and_matches(tmp_path, monkeypatch):
     _db(tmp_path, monkeypatch)
 
-    summary = seed_demo()
+    summary = seed_demo(password=DEMO_TEST_PASSWORD)
     assert summary["users_created"] == len(DEMO_USERS)
     assert summary["assessments_created"] == 16
     assert summary["matches_created"] == 4
@@ -59,9 +60,9 @@ def test_seed_creates_users_scores_and_matches(tmp_path, monkeypatch):
 
 def test_seed_is_idempotent_and_password_verifies(tmp_path, monkeypatch):
     _db(tmp_path, monkeypatch)
-    seed_demo()
+    seed_demo(password=DEMO_TEST_PASSWORD)
 
-    second = seed_demo()
+    second = seed_demo(password=DEMO_TEST_PASSWORD)
     assert second == {
         "users_created": 0,
         "assessments_created": 0,
@@ -76,7 +77,7 @@ def test_seed_is_idempotent_and_password_verifies(tmp_path, monkeypatch):
 
 def test_demo_password_actually_signs_in(tmp_path, monkeypatch):
     _db(tmp_path, monkeypatch)
-    seed_demo()
+    seed_demo(password=DEMO_TEST_PASSWORD)
 
     from src.data.db import connect as connect2
 
@@ -86,17 +87,17 @@ def test_demo_password_actually_signs_in(tmp_path, monkeypatch):
         ("demo.alice@codepeer.dev",),
     ).fetchone()
     conn.close()
-    assert verify_password(DEMO_PASSWORD, row["password_hash"])
+    assert verify_password(DEMO_TEST_PASSWORD, row["password_hash"])
 
 
-def test_seed_if_empty_seeds_fresh_database_once(tmp_path, monkeypatch):
+def test_seed_if_empty_does_not_create_default_accounts(tmp_path, monkeypatch):
     _db(tmp_path, monkeypatch)
 
-    assert seed_if_empty() is True
+    assert seed_if_empty() is False
     assert seed_if_empty() is False
 
     conn = connect()
-    assert get_user_by_email(conn, "demo.alice@codepeer.dev") is not None
+    assert get_user_by_email(conn, "demo.alice@codepeer.dev") is None
     conn.close()
 
 
@@ -115,7 +116,7 @@ def test_seed_if_empty_skips_databases_with_real_users(tmp_path, monkeypatch):
 
 def test_reset_removes_only_demo_users(tmp_path, monkeypatch):
     _db(tmp_path, monkeypatch)
-    seed_demo()
+    seed_demo(password=DEMO_TEST_PASSWORD)
 
     conn = connect()
     keep_id = add_user(conn, "Real Person", "real@example.com", "hash")
