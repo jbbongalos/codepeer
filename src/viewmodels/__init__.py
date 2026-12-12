@@ -12,7 +12,6 @@ try:
         list_matches,
         list_skills,
         list_users,
-        save_assessment,
     )
     from src.services.match_service import (
         request_match as _service_request_match,
@@ -30,7 +29,6 @@ except ImportError:
         list_matches,
         list_skills,
         list_users,
-        save_assessment,
     )
     from services.match_service import (
         request_match as _service_request_match,
@@ -75,7 +73,9 @@ class AssessmentViewModel(ViewModelBase):
             if skill_id is None:
                 skill_id = add_skill(conn, skill_name)
 
-            result = save_assessment(conn, user_id, skill_id, score)
+            from src.services.admin_service import create_assessment
+            actor_id = getattr(self.page, "current_user_id", None)
+            result = create_assessment(conn, actor_id, user_id, skill_id, score)
             self._load_all(conn)
             return result
         finally:

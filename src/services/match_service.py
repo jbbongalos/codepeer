@@ -119,8 +119,16 @@ class MatchService:
             "history": list(match.history),
         }
     
-def request_match(conn, learner_id: int, helper_id: int, skill_id: int) -> int:
-    """Create a match request after validating learner != helper."""
+def request_match(conn, learner_id: int, helper_id: int, skill_id: int, actor_id=None) -> int:
+    """Create a match request after enforcing actor identity and permission."""
+    actor_id = learner_id if actor_id is None else actor_id
+    try:
+        from src.security.rbac import require_permission
+    except ImportError:
+        from security.rbac import require_permission
+    if actor_id != learner_id:
+        raise PermissionError("A match request must be created by its learner.")
+    require_permission(conn, actor_id, "match.request")
     if learner_id == helper_id:
         raise SeparationOfDutiesError("A user cannot request themselves as a peer.")
     return repository.add_match(conn, learner_id, helper_id, skill_id)
