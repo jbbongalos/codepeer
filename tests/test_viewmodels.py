@@ -8,6 +8,12 @@ from src.viewmodels.match_workflow import change_status
 from src.viewmodels.matching import suggest_peers, weakest_skill
 
 
+@pytest.fixture(autouse=True)
+def isolate_app_storage(tmp_path, monkeypatch):
+    """Avoid reading or writing the developer's real CodePeer data folder."""
+    monkeypatch.setenv("FLET_APP_STORAGE_DATA", str(tmp_path))
+
+
 def test_workflow_requested_can_be_accepted():
     assert change_status("Requested", "Accepted") == "Accepted"
 

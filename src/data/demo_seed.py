@@ -1,13 +1,13 @@
-"""Seed synthetic demo accounts so CodePeer can be explored immediately.
+"""Seed synthetic demo accounts for source-based demonstrations.
 
-Creates four demo users (password ``demo1234`` for all), four skills, a
+Creates four demo users (using a caller-supplied password), four skills, a
 score profile per user, and matches in every workflow status. Seeding is
 idempotent: running it twice creates nothing the second time.
 ``reset_demo`` removes only the demo users and their data; real accounts
 and the skill library are left untouched.
 """
 
-try:
+if __package__ == "src.data":
     from src.auth import hash_password
     from src.data.db import connect, create_schema
     from src.data.repository import (
@@ -21,7 +21,7 @@ try:
         save_assessment,
         update_match_status,
     )
-except ImportError:  # Running with src/ itself on sys.path
+else:  # Running with src/ itself on sys.path
     from auth import hash_password
     from data.db import connect, create_schema
     from data.repository import (
@@ -35,8 +35,6 @@ except ImportError:  # Running with src/ itself on sys.path
         save_assessment,
         update_match_status,
     )
-
-DEMO_PASSWORD = "demo1234"
 
 DEMO_USERS = [
     ("Alice Rivera", "demo.alice@codepeer.dev"),
@@ -84,11 +82,21 @@ DEMO_MATCHES = [
 ]
 
 
-def seed_demo(db_path: str | None = None) -> dict:
+def seed_demo(db_path: str | None = None, password: str | None = None) -> dict:
     """Create demo users/skills/scores/matches that don't exist yet.
 
     Returns a summary dict with ``*_created`` counts (0 when already seeded).
     """
+    if not password:
+        import secrets
+        password = secrets.token_urlsafe(24)
+    if __package__ == "src.data":
+        from src.security.auth import validate_password
+    else:
+        from security.auth import validate_password
+    problems = validate_password(password)
+    if problems:
+        raise ValueError(problems[0])
     conn = connect(db_path)
     try:
         create_schema(conn)
@@ -98,7 +106,7 @@ def seed_demo(db_path: str | None = None) -> dict:
             "matches_created": 0,
         }
 
-        password_hash = hash_password(DEMO_PASSWORD)
+        password_hash = hash_password(password)
         user_ids = {}
         for name, email in DEMO_USERS:
             existing = get_user_by_email(conn, email)
@@ -145,23 +153,8 @@ def seed_demo(db_path: str | None = None) -> dict:
 
 
 def seed_if_empty(db_path: str | None = None) -> bool:
-    """Seed demo data when the database has no users yet (first run).
-
-    Called at app startup so packaged builds (where there is no CLI to
-    run ``seed_demo.py``) still come with working demo accounts.
-    Returns True when seeding happened.
-    """
-    conn = connect(db_path)
-    try:
-        create_schema(conn)
-        row = conn.execute("SELECT COUNT(*) FROM users").fetchone()
-        user_count = row[0] if row else 0
-    finally:
-        conn.close()
-    if user_count:
-        return False
-    seed_demo(db_path)
-    return True
+    """Deprecated compatibility shim: demo seeding is always explicit."""
+    return False
 
 
 def reset_demo(db_path: str | None = None) -> dict:

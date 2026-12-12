@@ -15,11 +15,18 @@ def get_user_by_email(conn: sqlite3.Connection, email: str) -> dict | None:
     return dict(row) if row else None
 
 
-def add_user(conn: sqlite3.Connection, display_name: str, email: str, password_hash: str) -> int:
+def add_user(
+    conn: sqlite3.Connection,
+    display_name: str,
+    email: str,
+    password_hash: str,
+    role: str = "student",
+) -> int:
     """Insert a user with hashed password and return the new user's id."""
     cur = conn.execute(
-        "INSERT INTO users (display_name, email, password_hash) VALUES (?, ?, ?)",
-        (display_name, email, password_hash),
+        "INSERT INTO users (display_name, email, password_hash, role) "
+        "VALUES (?, ?, ?, ?)",
+        (display_name, email, password_hash, role),
     )
     conn.commit()
     return cur.lastrowid
@@ -47,9 +54,95 @@ def list_skills(conn: sqlite3.Connection) -> list[str]:
 def list_users(conn: sqlite3.Connection) -> list[dict]:
     """Return all users."""
     rows = conn.execute(
-        "SELECT id, display_name, email, active FROM users ORDER BY id"
+        "SELECT id, display_name, email, email_encrypted, role, active, session_token, session_expires "
+        "FROM users ORDER BY id"
     ).fetchall()
     return [dict(row) for row in rows]
+
+
+def update_user(
+    conn: sqlite3.Connection,
+    user_id: int,
+    display_name: str | None = None,
+    email: str | None = None,
+    email_encrypted: str | None = None,
+    role: str | None = None,
+    active: int | None = None,
+) -> bool:
+    """Update a user's profile fields. Returns True if a row was updated."""
+    fields = []
+    values = []
+    if display_name is not None:
+        fields.append("display_name = ?")
+        values.append(display_name)
+    if email is not None:
+        fields.append("email = ?")
+        values.append(email)
+    if email_encrypted is not None:
+        fields.append("email_encrypted = ?")
+        values.append(email_encrypted)
+    if role is not None:
+        fields.append("role = ?")
+        values.append(role)
+    if active is not None:
+        fields.append("active = ?")
+        values.append(active)
+    if fields:
+        values.append(user_id)
+        sql = f"UPDATE users SET {', '.join(fields)} WHERE id = ?"
+        cur = conn.execute(sql, values)
+        conn.commit()
+        return cur.rowcount > 0
+    return False
+
+
+def deactivate_user(conn: sqlite3.Connection, user_id: int) -> bool:
+    """Deactivate a user (IAS S1). Returns True if updated."""
+    return update_user(conn, user_id, active=0)
+
+
+def activate_user(conn: sqlite3.Connection, user_id: int) -> bool:
+    """Reactivate a user. Returns True if updated."""
+    return update_user(conn, user_id, active=1)
+
+
+def set_user_role(conn: sqlite3.Connection, user_id: int, role: str) -> bool:
+    """Set a user's role. Returns True if a row was updated."""
+    cur = conn.execute("UPDATE users SET role = ? WHERE id = ?", (role, user_id))
+    conn.commit()
+    return cur.rowcount > 0
+
+
+def set_user_active(conn: sqlite3.Connection, user_id: int, active: bool) -> bool:
+    """Activate or deactivate an account and revoke its current session."""
+    cur = conn.execute(
+        "UPDATE users SET active = ?, session_token = NULL, session_expires = NULL "
+        "WHERE id = ?",
+        (int(bool(active)), user_id),
+    )
+    conn.commit()
+    return cur.rowcount > 0
+
+
+def get_user_by_id(conn: sqlite3.Connection, user_id: int) -> dict | None:
+    """Return the public user row by id, or None if not found."""
+    row = conn.execute(
+        "SELECT id, display_name, email, email_encrypted, role, active, session_token, session_expires "
+        "FROM users WHERE id = ?",
+        (user_id,),
+    ).fetchone()
+    return dict(row) if row else None
+
+
+def get_auth_user_by_email(conn: sqlite3.Connection, email: str) -> dict | None:
+    """Return the full authentication row for login, or None if not registered."""
+    row = conn.execute(
+        "SELECT id, display_name, email, email_encrypted, password_hash, role, active, "
+        "failed_login_attempts, locked_until, session_token, session_expires "
+        "FROM users WHERE email = ?",
+        (email,),
+    ).fetchone()
+    return dict(row) if row else None
 
 
 def save_assessment(
@@ -175,6 +268,197 @@ def get_match(conn: sqlite3.Connection, match_id: int) -> dict | None:
         "JOIN users l ON m.learner_id = l.id "
         "JOIN users h ON m.helper_id = h.id "
         "JOIN skills s ON m.skill_id = s.id "
+        "WHERE m.id = ?",
+        (match_id,),
+    ).fetchone()
+    return dict(row) if row else None
+
+
+def record_failed_login(
+    conn: sqlite3.Connection, user_id: int, locked_until: str | None
+) -> None:
+    """Increment the failed-login counter and optionally set the lockout."""
+    conn.execute(
+        "UPDATE users SET failed_login_attempts = failed_login_attempts + 1, "
+        "locked_until = ? WHERE id = ?",
+        (locked_until, user_id),
+    )
+    conn.commit()
+
+
+def reset_login_attempts(conn: sqlite3.Connection, user_id: int) -> None:
+    """Clear the failed-login counter and any lockout after a good login."""
+    conn.execute(
+        "UPDATE users SET failed_login_attempts = 0, locked_until = NULL "
+        "WHERE id = ?",
+        (user_id,),
+    )
+    conn.commit()
+
+
+def get_user_permissions(conn: sqlite3.Connection, user_id: int) -> frozenset[str]:
+    """Return the permission names granted to a user via their role.
+
+    Permissions are read from the database on every call so that a role
+    change or deactivation takes effect immediately (guide Section 5.1).
+    Inactive users have no permissions.
+    """
+    row = conn.execute(
+        "SELECT role, active FROM users WHERE id = ?", (user_id,)
+    ).fetchone()
+    if row is None or not row["active"]:
+        return frozenset()
+    rows = conn.execute(
+        "SELECT p.name AS permission_name "
+        "FROM role_permissions rp "
+        "JOIN permissions p ON p.name = rp.permission_name "
+        "WHERE rp.role_name = ?",
+        (row["role"],),
+    ).fetchall()
+    return frozenset(r["permission_name"] for r in rows)
+
+
+def _clear_expired_lockout(conn: sqlite3.Connection, user: dict) -> None:
+    """Clear an expired lockout so the user gets a fresh set of attempts."""
+    locked_until = user.get("locked_until")
+    if not locked_until:
+        return
+    row = conn.execute("SELECT datetime('now') AS now").fetchone()
+    if locked_until <= row["now"]:
+        conn.execute(
+            "UPDATE users SET failed_login_attempts = 0, locked_until = NULL "
+            "WHERE id = ?",
+            (user["id"],),
+        )
+        conn.commit()
+        user["failed_login_attempts"] = 0
+        user["locked_until"] = None
+
+
+def has_permission(
+    conn: sqlite3.Connection, user_id: int, permission: str
+) -> bool:
+    """Return True if the user currently holds the given permission."""
+    return permission in get_user_permissions(conn, user_id)
+
+
+def add_report(
+    conn: sqlite3.Connection,
+    reporter_id: int,
+    reported_id: int,
+    reason: str,
+    audit_hmac: str | None = None,
+) -> int:
+    """File a user report (S5 protected resource). Returns new report id."""
+    cur = conn.execute(
+        "INSERT INTO reports (reporter_id, reported_id, reason, status, audit_hmac) "
+        "VALUES (?, ?, ?, 'Open', ?)",
+        (reporter_id, reported_id, reason, audit_hmac),
+    )
+    conn.commit()
+    return cur.lastrowid
+
+
+def list_reports(conn: sqlite3.Connection) -> list[dict]:
+    """Return all user reports."""
+    rows = conn.execute(
+        "SELECT r.id, r.reporter_id, r.reported_id, r.reason, r.status, r.audit_hmac, "
+        "u_reporter.display_name AS reporter_name, "
+        "u_reported.display_name AS reported_name "
+        "FROM reports r "
+        "JOIN users u_reporter ON u_reporter.id = r.reporter_id "
+        "JOIN users u_reported ON u_reported.id = r.reported_id "
+        "ORDER BY r.id DESC"
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def resolve_report(conn: sqlite3.Connection, report_id: int) -> bool:
+    """Mark a report as Resolved. Returns True if a row was updated."""
+    cur = conn.execute(
+        "UPDATE reports SET status = 'Resolved' WHERE id = ? AND status = 'Open'",
+        (report_id,),
+    )
+    conn.commit()
+    return cur.rowcount > 0
+
+
+def update_match_status_with_check(
+    conn: sqlite3.Connection,
+    match_id: int,
+    new_status: str,
+    actor_id: int,
+    audit_event: str | None = None,
+    audit_target: str | None = None,
+    audit_details: dict | None = None,
+) -> bool:
+    """Update match status enforcing separation of duties and transition rules.
+
+    Only the helper (or an admin) may accept a match; the learner who
+    requested it may not approve their own request. Writes an audit entry
+    when audit_event is provided.
+    """
+    match = repository_get_match_local(conn, match_id)
+    if match is None:
+        raise KeyError(f"Match {match_id} not found")
+    current = match["status"]
+    transitions = {
+        "Requested": {"Accepted", "Declined"},
+        "Accepted": {"Completed"},
+        "Declined": {"Requested"},
+        "Completed": set(),
+    }
+    if new_status not in transitions.get(current, set()):
+        raise ValueError(f"Invalid change from {current!r} to {new_status!r}")
+    if new_status == "Accepted" and actor_id == match["learner_id"]:
+        raise PermissionError(
+            "The requester may not approve their own match request."
+        )
+    # Ownership/lease: any user may decline/complete their own involvements,
+    # but non-admin actors must be party to the match.
+    if actor_id not in (match["learner_id"], match["helper_id"]):
+        try:
+            from src.security.rbac import has_permission as _rbac_has_perm
+        except ImportError:
+            from security.rbac import has_permission as _rbac_has_perm  # type: ignore
+        if not _rbac_has_perm(conn, actor_id, "match.view_all"):
+            raise PermissionError(
+                "You are not a party to this match and lack admin permission."
+            )
+    try:
+        cur = conn.execute(
+            "UPDATE matches SET status = ? WHERE id = ?", (new_status, match_id)
+        )
+        conn.commit()
+        updated = cur.rowcount > 0
+    except Exception as exc:
+        logger.error("update_match_status_with_check failed: %s", exc)
+        raise
+    return updated
+
+
+def delete_skill(conn: sqlite3.Connection, skill_id: int) -> bool:
+    """Delete a skill if no assessments/matches reference it. Returns True if deleted."""
+    referenced = conn.execute(
+        "SELECT COUNT(*) AS c FROM assessments WHERE skill_id = ? UNION ALL "
+        "SELECT COUNT(*) FROM matches WHERE skill_id = ?",
+        (skill_id, skill_id),
+    ).fetchall()
+    total = sum(row["c"] for row in referenced)
+    if total:
+        return False
+    cur = conn.execute("DELETE FROM skills WHERE id = ?", (skill_id,))
+    conn.commit()
+    return cur.rowcount > 0
+
+
+def repository_get_match_local(conn: sqlite3.Connection, match_id: int) -> dict | None:
+    """Return one match by id (internal helper for with_check)."""
+    row = conn.execute(
+        "SELECT m.id, m.learner_id, m.helper_id, m.skill_id, m.status, "
+        "s.name AS skill_name "
+        "FROM matches m "
+        "JOIN skills s ON s.id = m.skill_id "
         "WHERE m.id = ?",
         (match_id,),
     ).fetchone()
