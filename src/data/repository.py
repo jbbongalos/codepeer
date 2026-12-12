@@ -404,7 +404,7 @@ def update_match_status_with_check(
     current = match["status"]
     transitions = {
         "Requested": {"Accepted", "Declined"},
-        "Accepted": {"Completed", "Declined"},
+        "Accepted": {"Completed"},
         "Declined": {"Requested"},
         "Completed": set(),
     }

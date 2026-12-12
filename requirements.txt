@@ -6,4 +6,5 @@ httpx
 pytest
 pytest-cov
 ruff
-bcrypt
+bcrypt==4.3.0
+cryptography==44.0.1

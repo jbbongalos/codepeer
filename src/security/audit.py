@@ -13,9 +13,9 @@ import json
 import logging
 import sqlite3
 
-try:
+if __package__ == "src.security":
     from src.security import crypto
-except ImportError:
+else:
     from security import crypto
 
 logger = logging.getLogger("CodePeer")

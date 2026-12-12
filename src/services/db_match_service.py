@@ -16,10 +16,10 @@ Rules:
 """
 import logging
 
-try:
+if __package__ == "src.services":
     from src.data import repository
     from src.security import audit
-except ImportError:  # Running with src/ itself on sys.path
+else:  # Running with src/ itself on sys.path
     from data import repository
     from security import audit
 
@@ -28,7 +28,7 @@ logger = logging.getLogger("CodePeer")
 VALID_STATUSES = ("Requested", "Accepted", "Declined", "Completed")
 TRANSITIONS: dict[str, set[str]] = {
     "Requested": {"Accepted", "Declined"},
-    "Accepted": {"Completed", "Declined"},
+    "Accepted": {"Completed"},
     "Declined": {"Requested"},
     "Completed": set(),
 }

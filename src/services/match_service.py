@@ -25,7 +25,7 @@ VALID_STATUSES = ("Requested", "Accepted", "Declined", "Completed")
 
 TRANSITIONS: dict[str, set[str]] = {
     "Requested": {"Accepted", "Declined"},
-    "Accepted": {"Completed", "Declined"},
+    "Accepted": {"Completed"},
     "Declined": {"Requested"},
     "Completed": set(),
 }

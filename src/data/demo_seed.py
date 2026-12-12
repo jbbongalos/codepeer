@@ -7,7 +7,7 @@ idempotent: running it twice creates nothing the second time.
 and the skill library are left untouched.
 """
 
-try:
+if __package__ == "src.data":
     from src.auth import hash_password
     from src.data.db import connect, create_schema
     from src.data.repository import (
@@ -21,7 +21,7 @@ try:
         save_assessment,
         update_match_status,
     )
-except ImportError:  # Running with src/ itself on sys.path
+else:  # Running with src/ itself on sys.path
     from auth import hash_password
     from data.db import connect, create_schema
     from data.repository import (
@@ -90,9 +90,9 @@ def seed_demo(db_path: str | None = None, password: str | None = None) -> dict:
     if not password:
         import secrets
         password = secrets.token_urlsafe(24)
-    try:
+    if __package__ == "src.data":
         from src.security.auth import validate_password
-    except ImportError:
+    else:
         from security.auth import validate_password
     problems = validate_password(password)
     if problems:

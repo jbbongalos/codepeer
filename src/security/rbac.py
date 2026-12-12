@@ -11,9 +11,9 @@ here before touching the repository.
 
 import logging
 
-try:
+if __package__ == "src.security":
     from src.data import repository
-except ImportError:  # Running with src/ itself on sys.path
+else:  # Running with src/ itself on sys.path
     from data import repository
 
 logger = logging.getLogger("CodePeer")

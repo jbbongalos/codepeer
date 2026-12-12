@@ -19,11 +19,11 @@ so no view ever runs SQL for login (combined guide Section 5.1).
 import logging
 import secrets
 
-try:
+if __package__ == "src.security":
     from src.auth import verify_password
     from src.data import repository
     from src.security import audit
-except ImportError:  # Running with src/ itself on sys.path
+else:  # Running with src/ itself on sys.path
     from auth import verify_password
     from data import repository
     from security import audit  # type: ignore

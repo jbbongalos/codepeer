@@ -2,14 +2,14 @@
 
 State transitions:
     Requested -> Accepted | Declined
-    Accepted  -> Completed | Declined
+    Accepted  -> Completed
     Declined  -> Requested (re-open)
     Completed -> (terminal)
 """
 
 VALID_TRANSITIONS = {
     "Requested": {"Accepted", "Declined"},
-    "Accepted": {"Completed", "Declined"},
+    "Accepted": {"Completed"},
     "Declined": {"Requested"},
     "Completed": set(),
 }
