@@ -5,13 +5,23 @@ import sqlite3
 import flet as ft
 
 try:
-    from auth import hash_password, verify_password
+    from auth import hash_password
     from data.db import connect
     from data.repository import add_user, get_user_by_email
+    from security.auth import (
+        AuthenticationError,
+        authenticate,
+        validate_password,
+    )
 except ModuleNotFoundError:
-    from src.auth import hash_password, verify_password
+    from src.auth import hash_password
     from src.data.db import connect
     from src.data.repository import add_user, get_user_by_email
+    from src.security.auth import (
+        AuthenticationError,
+        authenticate,
+        validate_password,
+    )
 
 from utils.design_system import (
     ANIM_FADE_IN,
@@ -103,7 +113,7 @@ def auth_view(page: ft.Page, on_success: callable) -> ft.Container:
 
     su_password = create_text_field(
         label="Password",
-        hint_text="At least 8 characters",
+        hint_text="At least 12 characters",
         prefix_icon=ft.Icons.LOCK_OUTLINED,
         width=form_width,
         password=True,
@@ -149,39 +159,27 @@ def auth_view(page: ft.Page, on_success: callable) -> ft.Container:
             error("Please enter both email and password")
             return
 
-        # bcrypt verification is the slow part: show progress meanwhile.
+        # Authentication (bcrypt verify, lockout, audit) is the slow
+        # part: show progress meanwhile. The backend returns one generic
+        # error for unknown email / wrong password / inactive / locked.
         with busy_state(page, si_button, si_busy):
+            conn = connect()
             try:
-                conn = connect()
                 try:
-                    row = conn.execute(
-                        "SELECT id, display_name, password_hash FROM users "
-                        "WHERE email = ?",
-                        (email,),
-                    ).fetchone()
-                finally:
-                    conn.close()
+                    user = authenticate(conn, email, password)
+                except AuthenticationError:
+                    error("Invalid email or password.")
+                    return
             except (sqlite3.Error, OSError):
                 error("Unable to sign in right now. Please try again.")
                 return
+            finally:
+                conn.close()
 
-            if row:
-                if not verify_password(password, row["password_hash"]):
-                    error("Incorrect password. Please try again.")
-                    return
-                page.data = {
-                    "authenticated": True,
-                    "user": {
-                        "id": row["id"],
-                        "display_name": row["display_name"],
-                        "email": email,
-                    },
-                }
-                page.current_user_id = row["id"]
-                success(f"Welcome back, {row['display_name']}!")
-                on_success()
-            else:
-                error("Email not found. Please sign up first.")
+            page.data = {"authenticated": True, "user": user}
+            page.current_user_id = user["id"]
+            success(f"Welcome back, {user['display_name']}!")
+            on_success()
 
     def on_sign_up(e):
         name = su_name.value.strip() if su_name.value else ""
@@ -195,8 +193,9 @@ def auth_view(page: ft.Page, on_success: callable) -> ft.Container:
         if not email or "@" not in email or "." not in email.split("@")[-1]:
             error("Please enter a valid email address")
             return
-        if len(password) < 8:
-            error("Password must be at least 8 characters")
+        problems = validate_password(password)
+        if problems:
+            error(problems[0])
             return
         if password != confirm:
             error("Passwords do not match")
