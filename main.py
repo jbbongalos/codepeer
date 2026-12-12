@@ -71,8 +71,8 @@ def main(page: ft.Page):
         ]
         conn.close()
         logger.info("Database schema ready. Tables: %s", tables)
-        # First run (incl. packaged APK/desktop builds): load demo accounts
-        # so the app is explorable immediately. No-op once users exist.
+        # First run: load demo accounts; repair them on a demo-only database.
+        # Never add demo accounts to a database that contains real users.
         if seed_if_empty():
             logger.info("Demo accounts seeded (first run).")
     except (sqlite3.Error, OSError) as exc:

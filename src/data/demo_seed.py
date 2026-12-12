@@ -43,6 +43,7 @@ DEMO_USERS = [
     ("Dan Kim", "demo.dan@codepeer.dev"),
 ]
 
+DEMO_PASSWORD = "CodePeer-Demo-2026!"
 DEMO_SKILLS = ["Python", "SQL", "Git", "JavaScript"]
 
 # email -> [(skill, score), ...]  (80+ = eligible mentor in that skill)
@@ -88,8 +89,7 @@ def seed_demo(db_path: str | None = None, password: str | None = None) -> dict:
     Returns a summary dict with ``*_created`` counts (0 when already seeded).
     """
     if not password:
-        import secrets
-        password = secrets.token_urlsafe(24)
+        password = DEMO_PASSWORD
     if __package__ == "src.data":
         from src.security.auth import validate_password
     else:
@@ -112,9 +112,16 @@ def seed_demo(db_path: str | None = None, password: str | None = None) -> dict:
             existing = get_user_by_email(conn, email)
             if existing:
                 user_ids[email] = existing["id"]
+                conn.execute(
+                    "UPDATE users SET password_hash = ?, failed_login_attempts = 0, "
+                    "locked_until = NULL, session_token = NULL, session_expires = NULL "
+                    "WHERE id = ?",
+                    (password_hash, existing["id"]),
+                )
             else:
                 user_ids[email] = add_user(conn, name, email, password_hash)
                 summary["users_created"] += 1
+        conn.commit()
 
         skill_ids = {}
         for skill in DEMO_SKILLS:
@@ -147,14 +154,49 @@ def seed_demo(db_path: str | None = None, password: str | None = None) -> dict:
                 update_match_status(conn, match_id, status)
             summary["matches_created"] += 1
 
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS demo_seed_state "
+            "(key TEXT PRIMARY KEY, value TEXT NOT NULL)"
+        )
+        conn.execute(
+            "INSERT OR REPLACE INTO demo_seed_state (key, value) "
+            "VALUES ('initialized', '1')"
+        )
+        conn.commit()
         return summary
     finally:
         conn.close()
 
 
 def seed_if_empty(db_path: str | None = None) -> bool:
-    """Deprecated compatibility shim: demo seeding is always explicit."""
-    return False
+    """Seed an empty database or repair a database containing only demo users."""
+    conn = connect(db_path)
+    try:
+        create_schema(conn)
+        emails = {
+            row["email"]
+            for row in conn.execute("SELECT email FROM users").fetchall()
+        }
+        state_table = conn.execute(
+            "SELECT 1 FROM sqlite_master "
+            "WHERE type = 'table' AND name = 'demo_seed_state'"
+        ).fetchone()
+        initialized = (
+            state_table
+            and conn.execute(
+                "SELECT 1 FROM demo_seed_state WHERE key = 'initialized'"
+            ).fetchone()
+        )
+    finally:
+        conn.close()
+
+    demo_emails = {email for _name, email in DEMO_USERS}
+    if emails and (
+        not emails.issubset(demo_emails) or initialized
+    ):
+        return False
+    seed_demo(db_path=db_path, password=DEMO_PASSWORD)
+    return True
 
 
 def reset_demo(db_path: str | None = None) -> dict:
@@ -182,6 +224,15 @@ def reset_demo(db_path: str | None = None) -> dict:
             removed["assessments"] = cur.rowcount
             cur = conn.execute(f"DELETE FROM users WHERE id IN ({marks})", ids)
             removed["users"] = cur.rowcount
+            conn.commit()
+        state_table = conn.execute(
+            "SELECT 1 FROM sqlite_master "
+            "WHERE type = 'table' AND name = 'demo_seed_state'"
+        ).fetchone()
+        if state_table:
+            conn.execute(
+                "DELETE FROM demo_seed_state WHERE key = 'initialized'"
+            )
             conn.commit()
         return removed
     finally:

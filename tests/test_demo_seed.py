@@ -3,6 +3,7 @@
 from src.auth import verify_password
 from src.data.db import connect
 from src.data.demo_seed import (
+    DEMO_PASSWORD,
     DEMO_USERS,
     reset_demo,
     seed_demo,
@@ -77,7 +78,7 @@ def test_seed_is_idempotent_and_password_verifies(tmp_path, monkeypatch):
 
 def test_demo_password_actually_signs_in(tmp_path, monkeypatch):
     _db(tmp_path, monkeypatch)
-    seed_demo(password=DEMO_TEST_PASSWORD)
+    seed_demo()
 
     from src.data.db import connect as connect2
 
@@ -87,18 +88,60 @@ def test_demo_password_actually_signs_in(tmp_path, monkeypatch):
         ("demo.alice@codepeer.dev",),
     ).fetchone()
     conn.close()
-    assert verify_password(DEMO_TEST_PASSWORD, row["password_hash"])
+    assert verify_password(DEMO_PASSWORD, row["password_hash"])
 
 
-def test_seed_if_empty_does_not_create_default_accounts(tmp_path, monkeypatch):
+def test_seed_if_empty_creates_default_accounts(tmp_path, monkeypatch):
     _db(tmp_path, monkeypatch)
 
-    assert seed_if_empty() is False
+    assert seed_if_empty() is True
     assert seed_if_empty() is False
 
     conn = connect()
-    assert get_user_by_email(conn, "demo.alice@codepeer.dev") is None
+    alice = conn.execute(
+        "SELECT password_hash FROM users WHERE email = ?",
+        ("demo.alice@codepeer.dev",),
+    ).fetchone()
     conn.close()
+    assert alice is not None
+    assert verify_password(DEMO_PASSWORD, alice["password_hash"])
+
+
+def test_seed_if_empty_repairs_existing_demo_credentials(tmp_path, monkeypatch):
+    _db(tmp_path, monkeypatch)
+    seed_demo(password=DEMO_TEST_PASSWORD)
+    conn = connect()
+    conn.execute("DROP TABLE demo_seed_state")
+    conn.commit()
+    conn.close()
+
+    assert seed_if_empty() is True
+
+    conn = connect()
+    alice = conn.execute(
+        "SELECT password_hash FROM users WHERE email = ?",
+        ("demo.alice@codepeer.dev",),
+    ).fetchone()
+    conn.close()
+    assert alice is not None
+    assert verify_password(DEMO_PASSWORD, alice["password_hash"])
+    assert not verify_password(DEMO_TEST_PASSWORD, alice["password_hash"])
+
+
+def test_seed_if_empty_preserves_custom_demo_password(tmp_path, monkeypatch):
+    _db(tmp_path, monkeypatch)
+    seed_demo(password=DEMO_TEST_PASSWORD)
+
+    assert seed_if_empty() is False
+
+    conn = connect()
+    alice = conn.execute(
+        "SELECT password_hash FROM users WHERE email = ?",
+        ("demo.alice@codepeer.dev",),
+    ).fetchone()
+    conn.close()
+    assert alice is not None
+    assert verify_password(DEMO_TEST_PASSWORD, alice["password_hash"])
 
 
 def test_seed_if_empty_skips_databases_with_real_users(tmp_path, monkeypatch):

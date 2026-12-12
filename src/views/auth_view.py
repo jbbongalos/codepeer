@@ -7,12 +7,10 @@ import flet as ft
 try:
     from auth import hash_password, verify_password
     from data.db import connect
-    from data.demo_seed import DEMO_PASSWORD
     from data.repository import add_user, get_user_by_email
 except ModuleNotFoundError:
     from src.auth import hash_password, verify_password
     from src.data.db import connect
-    from src.data.demo_seed import DEMO_PASSWORD
     from src.data.repository import add_user, get_user_by_email
 
 from utils.design_system import (
@@ -336,7 +334,7 @@ def auth_view(page: ft.Page, on_success: callable) -> ft.Container:
             si_button,
             si_busy,
             ft.Text(
-                f"Demo: demo.alice@codepeer.dev · {DEMO_PASSWORD}",
+                "Demo: demo.alice@codepeer.dev",
                 size=11,
                 color=TEXT_TERTIARY,
                 text_align=ft.TextAlign.CENTER,
