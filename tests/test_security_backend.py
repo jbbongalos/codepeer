@@ -1,10 +1,9 @@
-"""Tests for the IAS Track B1 security backend (RBAC + login lockout).
+"""Tests for the security backend (RBAC + login lockout).
 
-Covers guide items: S2 (policy, lockout, generic errors, active check),
-S3/S4 (permissions are data, read fresh from the DB), and the migration
-of pre-RBAC databases. The full role x permission matrix lives in
-tests/test_authz_matrix.py (T suite) once every protected operation is
-routed through the service gate.
+Covered: password policy, lockout, generic errors, active check,
+permissions as data read fresh from the DB, and migration of older
+databases. The full role x permission matrix lives in
+tests/test_authz_matrix.py.
 """
 
 import sqlite3
@@ -41,7 +40,7 @@ def make_user(conn, email="ana@example.com", role="student"):
     return add_user(conn, "Ana", email, hash_password(STRONG), role=role)
 
 
-# --- Password policy (S2) ---------------------------------------------------
+# --- Password policy --------------------------------------------------------
 
 
 def test_validate_password_rejects_short_password():
@@ -63,7 +62,7 @@ def test_validate_password_accepts_strong_password():
     assert validate_password(STRONG) == []
 
 
-# --- Login behaviour (S2) ---------------------------------------------------
+# --- Login behaviour --------------------------------------------------------
 
 
 def test_authenticate_success_returns_public_user():
@@ -152,7 +151,7 @@ def test_inactive_user_cannot_log_in():
     assert str(excinfo.value) == GENERIC_LOGIN_ERROR
 
 
-# --- RBAC as data (S4, guide Section 5.1) -----------------------------------
+# --- RBAC as data -----------------------------------------------------------
 
 
 def test_rbac_catalog_is_seeded_in_schema():

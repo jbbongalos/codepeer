@@ -129,13 +129,25 @@ def update_user(
 
 
 def deactivate_user(conn: sqlite3.Connection, user_id: int) -> bool:
-    """Deactivate a user (IAS S1). Returns True if updated."""
+    """Deactivate a user. Returns True if updated."""
     return update_user(conn, user_id, active=0)
 
 
 def activate_user(conn: sqlite3.Connection, user_id: int) -> bool:
     """Reactivate a user. Returns True if updated."""
     return update_user(conn, user_id, active=1)
+
+
+def set_user_password(conn: sqlite3.Connection, user_id: int, password_hash: str) -> bool:
+    """Set a new password hash; clear lockout and revoke the session."""
+    cur = conn.execute(
+        "UPDATE users SET password_hash = ?, failed_login_attempts = 0, "
+        "locked_until = NULL, session_token = NULL, session_expires = NULL "
+        "WHERE id = ?",
+        (password_hash, user_id),
+    )
+    conn.commit()
+    return cur.rowcount > 0
 
 
 def set_user_role(conn: sqlite3.Connection, user_id: int, role: str) -> bool:
@@ -332,7 +344,7 @@ def get_user_permissions(conn: sqlite3.Connection, user_id: int) -> frozenset[st
     """Return the permission names granted to a user via their role.
 
     Permissions are read from the database on every call so that a role
-    change or deactivation takes effect immediately (guide Section 5.1).
+    change or deactivation takes effect immediately.
     Inactive users have no permissions.
     """
     row = conn.execute(
@@ -381,7 +393,7 @@ def add_report(
     reason: str,
     audit_hmac: str | None = None,
 ) -> int:
-    """File a user report (S5 protected resource). Returns new report id."""
+    """File a user report. Returns new report id."""
     cur = conn.execute(
         "INSERT INTO reports (reporter_id, reported_id, reason, status, audit_hmac) "
         "VALUES (?, ?, ?, 'Open', ?)",

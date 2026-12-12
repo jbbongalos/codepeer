@@ -1,4 +1,4 @@
-"""Pure match approval workflow transitions (State Option ST2).
+"""Pure match approval workflow transitions.
 
 State transitions:
     Requested -> Accepted | Declined

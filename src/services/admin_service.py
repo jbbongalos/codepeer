@@ -2,7 +2,7 @@
 
 from src.auth import hash_password
 from src.data import repository
-from src.security import audit
+from src.security import audit, crypto
 from src.security.auth import validate_password
 from src.security.rbac import require_permission
 
@@ -15,7 +15,12 @@ def create_user(conn, actor_id: int, name: str, email: str, password: str, role=
     problems = validate_password(password)
     if problems:
         raise ValueError(problems[0])
-    user_id = repository.add_user(conn, name.strip(), email.strip().lower(), hash_password(password), role)
+    address = email.strip().lower()
+    encrypted_email = crypto.encrypt_field(crypto.get_fernet(crypto.load_keys()), address)
+    user_id = repository.add_user(
+        conn, name.strip(), address, hash_password(password), role,
+        email_encrypted=encrypted_email,
+    )
     audit.log_event(conn, actor_id, "user_created", "user", {"user_id": user_id, "role": role})
     return user_id
 
@@ -38,6 +43,76 @@ def set_user_active(conn, actor_id: int, target_id: int, active: bool):
     if changed:
         audit.log_event(conn, actor_id, "user_active_changed", "user", {"user_id": target_id, "active": bool(active)})
     return changed
+
+
+def reset_password(conn, actor_id: int, target_id: int, new_password: str):
+    """Reset a user's password through user.manage; revokes their session."""
+    require_permission(conn, actor_id, "user.manage")
+    problems = validate_password(new_password)
+    if problems:
+        raise ValueError(problems[0])
+    changed = repository.set_user_password(
+        conn, target_id, hash_password(new_password)
+    )
+    if changed:
+        audit.log_event(
+            conn, actor_id, "password_reset", "user", {"user_id": target_id}
+        )
+    return changed
+
+
+def list_users_for_admin(conn, actor_id: int):
+    """List users for the admin view; emails are masked for display."""
+    require_permission(conn, actor_id, "user.manage")
+    users = repository.list_users(conn)
+    for user in users:
+        user["email"] = crypto.mask_email(user.get("email"))
+        user.pop("email_encrypted", None)
+        user.pop("session_token", None)
+        user.pop("session_expires", None)
+    return users
+
+
+def list_audit_events(conn, actor_id: int, limit=200):
+    """Return audit events through the audit.view gate (auditor only)."""
+    require_permission(conn, actor_id, "audit.view")
+    return audit.list_events(conn, limit=limit)
+
+
+def verify_audit_chain(conn, actor_id: int):
+    """Verify the audit HMAC chain through the audit.view gate."""
+    require_permission(conn, actor_id, "audit.view")
+    return audit.verify_chain(conn)
+
+
+def create_backup(conn, actor_id: int, db_path=None):
+    """Create a database backup through the security.backup gate."""
+    require_permission(conn, actor_id, "security.backup")
+    from src.data.db import backup_database
+
+    backup_path = backup_database(db_path)
+    audit.log_event(
+        conn, actor_id, "backup_created", "database",
+        {"backup": backup_path.name},
+    )
+    return backup_path
+
+
+def restore_backup(conn, actor_id: int, backup_path: str, db_path=None):
+    """Restore the database through the security.backup gate.
+
+    The restore-request audit entry is written before restoring; the
+    restored snapshot replaces the live database, so that entry may not
+    survive the restore (documented in the BIA/recovery doc).
+    """
+    require_permission(conn, actor_id, "security.backup")
+    from src.data.db import restore_database
+
+    audit.log_event(
+        conn, actor_id, "restore_requested", "database",
+        {"backup": str(backup_path)},
+    )
+    return restore_database(str(backup_path), db_path)
 
 
 def add_skill(conn, actor_id: int, name: str):

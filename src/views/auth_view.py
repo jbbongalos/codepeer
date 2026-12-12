@@ -6,18 +6,22 @@ import flet as ft
 
 if __package__ == "src.views":
     from src.data.db import connect
-    from src.data.repository import get_user_by_email
     from src.security.auth import AuthenticationError
     from src.services.auth_service import (
         RegistrationError,
+        demo_account_exists,
         login_user,
         register_user,
     )
 else:
     from data.db import connect
-    from data.repository import get_user_by_email
     from security.auth import AuthenticationError
-    from services.auth_service import RegistrationError, login_user, register_user
+    from services.auth_service import (
+        RegistrationError,
+        demo_account_exists,
+        login_user,
+        register_user,
+    )
 
 from utils.design_system import (
     ANIM_FADE_IN,
@@ -230,13 +234,13 @@ def auth_view(page: ft.Page, on_success: callable) -> ft.Container:
             success(f"Account created for {name}! Please sign in.")
             show_sign_in(None)
 
-    # Demo accounts are auto-seeded on first run (see main.py +
-    # data.demo_seed.seed_if_empty); hint them only when present.
+    # Demo accounts exist only when seeded from source
+    # (scripts/seed_demo.py); hint them only when present.
     try:
         _conn = connect()
         try:
-            demo_available = (
-                get_user_by_email(_conn, "demo.alice@codepeer.dev") is not None
+            demo_available = demo_account_exists(
+                _conn, "demo.alice@codepeer.dev"
             )
         finally:
             _conn.close()

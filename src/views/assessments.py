@@ -47,7 +47,8 @@ def assessments_view(page: ft.Page) -> ft.Container:
     skills_vm = SkillsViewModel(page)
 
     # Assessments are always recorded for the signed-in user.
-    current_user_id = getattr(page, "current_user_id", 1) or 1
+    # Fail closed: never fall back to user 1 when there is no session.
+    current_user_id = getattr(page, "current_user_id", None)
     user_data = page.data.get("user", {}) if isinstance(page.data, dict) else {}
     current_user = assessment_vm.users.get(
         current_user_id, user_data if isinstance(user_data, dict) else {}
@@ -266,12 +267,25 @@ def assessments_view(page: ft.Page) -> ft.Container:
             page.update()
             return
 
-        with busy_state(page, add_assessment_btn, assessment_busy):
-            result = assessment_vm.create_assessment(
-                current_user_id,
-                skill_name,
-                score,
+        try:
+            with busy_state(page, add_assessment_btn, assessment_busy):
+                result = assessment_vm.create_assessment(
+                    current_user_id,
+                    skill_name,
+                    score,
+                )
+        except PermissionError:
+            snack = get_snackbar_style(
+                "You don't have permission to save this assessment."
             )
+            page.show_dialog(snack)
+            page.update()
+            return
+        except ValueError as exc:
+            snack = get_snackbar_style(f"Error: {exc}")
+            page.show_dialog(snack)
+            page.update()
+            return
 
         if result >= 0:
             snack = get_snackbar_style(f"Assessment saved for {skill_name}: {score}")

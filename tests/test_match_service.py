@@ -1,4 +1,4 @@
-"""Tests for the State Option match approval workflow (services/match_service.py)."""
+"""Tests for the match approval workflow (services/match_service.py)."""
 
 import pytest
 

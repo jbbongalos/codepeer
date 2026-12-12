@@ -88,8 +88,8 @@ CREATE TABLE IF NOT EXISTS user_preferences (
 CREATE INDEX IF NOT EXISTS idx_matches_learner ON matches(learner_id);
 CREATE INDEX IF NOT EXISTS idx_matches_helper ON matches(helper_id);
 
--- RBAC catalog (IAS Track B1 retrofit). Seeded idempotently; permissions are
--- data (guide S4) and are always read from the database at check time.
+-- RBAC catalog. Seeded idempotently; permissions are data and are always
+-- read from the database at check time.
 INSERT OR IGNORE INTO roles (name, description) VALUES
     ('student', 'Enrolled student using peer matching for their own learning'),
     ('helper', 'Student recognised as a peer helper who can curate the skill library'),

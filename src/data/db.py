@@ -39,7 +39,7 @@ def _migrate(conn: sqlite3.Connection) -> None:
         conn.execute(
             "ALTER TABLE users ADD COLUMN password_hash TEXT NOT NULL DEFAULT ''"
         )
-    # IAS Track B1 retrofit: RBAC role + login lockout columns.
+    # RBAC role + login lockout columns.
     if "role" not in cols:
         conn.execute(
             "ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'student'"
@@ -61,7 +61,7 @@ def _migrate(conn: sqlite3.Connection) -> None:
 
 
 def backup_database(db_path: str | None = None, backup_path: str | None = None) -> Path:
-    """Create a backup copy of the SQLite DB (IAS S9).
+    """Create a backup copy of the SQLite DB.
 
     Uses sqlite3 backup API for consistency. Returns backup path.
     """
@@ -83,7 +83,7 @@ def backup_database(db_path: str | None = None, backup_path: str | None = None) 
 
 
 def restore_database(backup_path: str, db_path: str | None = None) -> bool:
-    """Restore database from a backup file (IAS S9).
+    """Restore database from a backup file.
 
     Overwrites the current DB file. Caller must ensure no open connections.
     Returns True on success.

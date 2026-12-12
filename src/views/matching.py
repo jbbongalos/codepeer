@@ -66,7 +66,8 @@ def matching_view(page: ft.Page) -> ft.Container:
     matching_vm = MatchingViewModel(page)
 
     # The signed-in user is always the learner — no ID typing.
-    learner_id = getattr(page, "current_user_id", 1) or 1
+    # Fail closed: never fall back to user 1 when there is no session.
+    learner_id = getattr(page, "current_user_id", None)
 
     skill_input = create_text_field(
         label="Skill Name",
@@ -106,6 +107,11 @@ def matching_view(page: ft.Page) -> ft.Container:
         with busy_state(page, button, indicator):
             try:
                 matching_vm.request_match(learner_id, mentor_id, skill_name)
+            except PermissionError:
+                snack = get_snackbar_style(
+                    "You don't have permission to send this request.",
+                    CORAL_DARK,
+                )
             except ValueError as exc:
                 snack = get_snackbar_style(str(exc), CORAL_DARK)
             else:

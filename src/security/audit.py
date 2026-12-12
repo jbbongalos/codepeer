@@ -1,4 +1,4 @@
-"""Tamper-evident audit log for CodePeer (IAS S6).
+"""Tamper-evident audit log for CodePeer.
 
 Every protected operation writes one row to ``audit_log``. Rows form an
 HMAC chain: each row stores ``entry_hmac`` computed from the previous
