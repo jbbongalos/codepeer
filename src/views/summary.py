@@ -1,9 +1,36 @@
-"""Summary view: counts and trends over stored data (R7)."""
+"""Summary view: counts and trends over stored data."""
 
 import logging
 import sqlite3
 
 import flet as ft
+
+from utils.design_system import (
+    BLUE_50,
+    BLUE_400,
+    BLUE_600,
+    CORAL_DARK,
+    CORAL_TINT,
+    RADIUS_FULL,
+    SPACE_MD,
+    SPACE_SM,
+    SPACE_XL,
+    SPACE_XS,
+    TEXT_ON_DARK_DIM,
+    WEIGHT_BOLD,
+    WEIGHT_SEMIBOLD,
+    card,
+    chip,
+    dark_panel,
+    eyebrow,
+    page_header,
+    page_layout,
+    progress_row,
+    section_title,
+    stat_card,
+    status_pill,
+    text_body_small,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -15,7 +42,7 @@ except ImportError:
     from src.data.repository import match_counts
 
 
-def summary_view(page: ft.Page) -> ft.Control:
+def summary_view(page: ft.Page) -> ft.Container:
     """Show counts of matches by status for the current user."""
     user_id = getattr(page, "current_user_id", 1)
 
@@ -32,22 +59,198 @@ def summary_view(page: ft.Page) -> ft.Control:
     except (sqlite3.Error, OSError) as exc:
         logger.warning("Could not load summary data: %s", exc)
 
-    rows = [
-        ft.DataRow(cells=[ft.DataCell(ft.Text(k)), ft.DataCell(ft.Text(str(v)))])
-        for k, v in counts.items()
+    # Status configurations, coloured with the syntax accents.
+    status_configs = [
+        {
+            "key": "Requested",
+            "label": "Requested",
+            "icon": ft.Icons.HOURGLASS_TOP,
+            "color": BLUE_600,
+            "bg_color": BLUE_50,
+            "description": "Pending match requests",
+        },
+        {
+            "key": "Accepted",
+            "label": "Accepted",
+            "icon": ft.Icons.CHECK_CIRCLE,
+            "color": BLUE_600,
+            "bg_color": BLUE_50,
+            "description": "Active mentorships",
+        },
+        {
+            "key": "Declined",
+            "label": "Declined",
+            "icon": ft.Icons.CANCEL,
+            "color": CORAL_DARK,
+            "bg_color": CORAL_TINT,
+            "description": "Declined requests",
+        },
+        {
+            "key": "Completed",
+            "label": "Completed",
+            "icon": ft.Icons.TASK_ALT,
+            "color": BLUE_600,
+            "bg_color": BLUE_50,
+            "description": "Finished mentorships",
+        },
     ]
 
-    table = ft.DataTable(
-        columns=[ft.DataColumn(ft.Text("Status")), ft.DataColumn(ft.Text("Count"))],
-        rows=rows,
+    # Status stat cards
+    stat_cards = [
+        stat_card(
+            config["label"],
+            counts[config["key"]],
+            config["icon"],
+            config["bg_color"],
+            config["color"],
+            caption=config["description"],
+            col={"xs": 12, "sm": 6, "md": 3},
+        )
+        for config in status_configs
+    ]
+
+    # Total card — deep ink panel
+    total_panel = dark_panel(
+        ft.Column(
+            controls=[
+                ft.Row(
+                    controls=[
+                        eyebrow("// total matches", color=BLUE_400),
+                        ft.Container(expand=True),
+                        ft.Icon(ft.Icons.ANALYTICS, size=24, color=BLUE_400),
+                    ],
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                ),
+                ft.Container(height=SPACE_SM),
+                ft.Text(
+                    str(total),
+                    size=40,
+                    weight=WEIGHT_BOLD,
+                    color="#FFFFFF",
+                ),
+                ft.Text(
+                    "Total matches",
+                    size=14,
+                    weight=WEIGHT_SEMIBOLD,
+                    color="#FFFFFF",
+                ),
+                ft.Text(
+                    "All match records",
+                    size=12,
+                    color=TEXT_ON_DARK_DIM,
+                ),
+            ],
+            spacing=SPACE_XS,
+        )
     )
 
-    return ft.Column(
-        [
-            ft.Text("Summary", size=20, weight=ft.FontWeight.BOLD),
-            ft.Text("Match counts by status"),
-            table,
-            ft.Text(f"Total matches: {total}"),
-        ],
-        spacing=12,
+    # Stacked segmented bar showing each status's share of the pipeline.
+    segments = []
+    for config in status_configs:
+        value = counts[config["key"]]
+        pct = (value / total * 100) if total > 0 else 0
+        if pct <= 0:
+            continue
+        segments.append(
+            ft.Container(
+                expand=max(1, round(pct)),
+                height=14,
+                bgcolor=config["color"],
+                border_radius=RADIUS_FULL,
+            )
+        )
+
+    segmented_bar = ft.Container(
+        content=ft.Row(controls=segments, spacing=SPACE_XS),
+        width=float("inf"),
+        height=14,
+        bgcolor="#A3B7CA4D",
+        border_radius=RADIUS_FULL,
     )
+
+    pipeline_card = card(
+        ft.Column(
+            controls=[
+                section_title(
+                    "01",
+                    "Pipeline share",
+                    "How matches are distributed across statuses.",
+                ),
+                segmented_bar,
+                ft.Row(
+                    controls=[
+                        status_pill(config["label"]) for config in status_configs
+                    ],
+                    spacing=SPACE_SM,
+                    run_spacing=SPACE_SM,
+                ),
+            ],
+            spacing=SPACE_MD,
+        )
+    )
+
+    # Progress card: one progress row per status, plus the completion insight.
+    completion_rate = (counts["Completed"] / total * 100) if total > 0 else 0
+    progress_card = card(
+        ft.Column(
+            controls=[
+                section_title(
+                    "02",
+                    "Match progress",
+                    "Track how matches move through the pipeline.",
+                ),
+                ft.Column(
+                    controls=[
+                        progress_row(
+                            config["label"],
+                            counts[config["key"]],
+                            total,
+                            config["color"],
+                            config["bg_color"],
+                        )
+                        for config in status_configs
+                    ],
+                    spacing=SPACE_MD,
+                ),
+                ft.Row(
+                    controls=[
+                        chip(
+                            f"{completion_rate:.0f}% completion rate",
+                            bg=BLUE_50,
+                            fg=BLUE_600,
+                            icon=ft.Icons.TASK_ALT,
+                        ),
+                        text_body_small(
+                            "Completed matches as a share of all match records."
+                        ),
+                    ],
+                    spacing=SPACE_SM,
+                    run_spacing=SPACE_SM,
+                ),
+            ],
+            spacing=SPACE_MD,
+        )
+    )
+
+    content = ft.Column(
+        controls=[
+            page_header(
+                "Summary",
+                subtitle="Match counts and progress by status for your account.",
+                eyebrow_text="// summary",
+            ),
+            ft.ResponsiveRow(
+                controls=stat_cards,
+                spacing=SPACE_MD,
+                run_spacing=SPACE_MD,
+            ),
+            total_panel,
+            pipeline_card,
+            progress_card,
+        ],
+        spacing=SPACE_XL,
+        scroll=ft.ScrollMode.AUTO,
+        expand=True,
+    )
+
+    return page_layout(content, padding=SPACE_XL)
