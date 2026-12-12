@@ -6,6 +6,15 @@ import sqlite3
 logger = logging.getLogger("CodePeer")
 
 
+def get_user_by_email(conn: sqlite3.Connection, email: str) -> dict | None:
+    """Return the user row for an email, or None if not registered."""
+    row = conn.execute(
+        "SELECT id, display_name, email, active FROM users WHERE email = ?",
+        (email,),
+    ).fetchone()
+    return dict(row) if row else None
+
+
 def add_user(conn: sqlite3.Connection, display_name: str, email: str, password_hash: str) -> int:
     """Insert a user with hashed password and return the new user's id."""
     cur = conn.execute(
@@ -111,10 +120,12 @@ def list_matches(conn: sqlite3.Connection, user_id: int) -> list[dict]:
     """List all matches involving a user."""
     rows = conn.execute(
         "SELECT m.id, m.learner_id, m.helper_id, m.skill_id, m.status, "
+        "s.name AS skill_name, "
         "l.display_name AS learner_name, h.display_name AS helper_name "
         "FROM matches m "
         "JOIN users l ON m.learner_id = l.id "
         "JOIN users h ON m.helper_id = h.id "
+        "JOIN skills s ON m.skill_id = s.id "
         "WHERE m.learner_id = ? OR m.helper_id = ?",
         (user_id, user_id),
     ).fetchall()
@@ -158,10 +169,12 @@ def get_match(conn: sqlite3.Connection, match_id: int) -> dict | None:
     """Return one match by id, or None if not found."""
     row = conn.execute(
         "SELECT m.id, m.learner_id, m.helper_id, m.skill_id, m.status, "
+        "s.name AS skill_name, "
         "l.display_name AS learner_name, h.display_name AS helper_name "
         "FROM matches m "
         "JOIN users l ON m.learner_id = l.id "
         "JOIN users h ON m.helper_id = h.id "
+        "JOIN skills s ON m.skill_id = s.id "
         "WHERE m.id = ?",
         (match_id,),
     ).fetchone()
