@@ -1,228 +1,313 @@
-"""Skills view for adding skills and viewing assessment scores."""
+"""Skills view: the skill library, top scorers, and user/skill management."""
+
+import logging
 
 import flet as ft
 
-from utils.ui_helpers import close_dlg as _close_dlg
+from utils.design_system import (
+    SPACE_MD,
+    SPACE_SM,
+    SPACE_XL,
+    SPACE_XS,
+    TEXT_PRIMARY,
+    TEXT_TERTIARY,
+    WEIGHT_BOLD,
+    WEIGHT_SEMIBOLD,
+    avatar,
+    card,
+    create_text_field,
+    divider,
+    eyebrow,
+    get_dialog_style,
+    get_snackbar_style,
+    mono,
+    page_header,
+    page_layout,
+    primary_button,
+    score_badge,
+    score_bar,
+    score_color,
+    secondary_button,
+    section_title,
+    text_body_small,
+)
 from viewmodels import AssessmentViewModel, SkillsViewModel
 
+logger = logging.getLogger(__name__)
 
-def skills_view(page: ft.Page) -> ft.Column:
-    """Return the Skills screen with form and score table."""
+
+def skills_view(page: ft.Page) -> ft.Container:
+    """Return the Skills screen with form, library grid, and recent list."""
     assessment_vm = AssessmentViewModel(page)
     skills_vm = SkillsViewModel(page)
 
-    # Form section
-    user_dropdown = ft.Dropdown(
-        label="User",
-        hint_text="Select a user",
-        width=300,
-        options=[],
-    )
+    # Scoring lives on the Assessments page — this page is the library.
+    # Skill library grid + recent assessments list, rebuilt on refresh.
+    library_column = ft.Column(controls=[], spacing=SPACE_MD)
+    recent_column = ft.Column(controls=[], spacing=SPACE_SM)
 
-    skill_dropdown = ft.Dropdown(
-        label="Skill",
-        hint_text="Select a skill",
-        width=300,
-        options=[],
-    )
-
-    score_input = ft.TextField(
-        label="Score (0-100)",
-        value="",
-        width=300,
-        keyboard_type=ft.KeyboardType.NUMBER,
-    )
-
-    # Form submit handler
-    def on_submit(e):
-        user_id = user_dropdown.value
-        skill_name = skill_dropdown.value
-        score_text = score_input.value.strip()
-
-        if not user_id or not skill_name or not score_text:
-            page.snack_bar = ft.SnackBar(
-                content=ft.Text("Please fill in all fields"),
-                action="OK",
-            )
-            page.snack_bar.open = True
-            page.update()
-            return
-
-        try:
-            score = int(score_text)
-            if score < 0 or score > 100:
-                raise ValueError("Score must be between 0 and 100")
-        except ValueError:
-            page.snack_bar = ft.SnackBar(
-                content=ft.Text("Score must be a number between 0 and 100"),
-                action="OK",
-            )
-            page.snack_bar.open = True
-            page.update()
-            return
-
-        # Create assessment
-        result = assessment_vm.create_assessment(
-            int(user_id.split("_")[1]) if "_" in user_id else int(user_id),
-            skill_name,
-            score,
+    def _assessment_row(assessment):
+        user = assessment_vm.users.get(assessment["user_id"], {})
+        user_name = user.get("display_name", "Unknown")
+        return ft.Row(
+            controls=[
+                avatar(user_name),
+                ft.Column(
+                    controls=[
+                        ft.Text(
+                            user_name,
+                            size=14,
+                            weight=WEIGHT_SEMIBOLD,
+                            color=TEXT_PRIMARY,
+                        ),
+                        mono(
+                            assessment["skill_name"],
+                            size=11,
+                            color=TEXT_TERTIARY,
+                        ),
+                    ],
+                    spacing=SPACE_XS,
+                    expand=True,
+                ),
+                score_bar(assessment["score"], height=8),
+                score_badge(assessment["score"]),
+                mono(
+                    str(assessment.get("taken_at", "N/A")),
+                    size=11,
+                    color=TEXT_TERTIARY,
+                ),
+            ],
+            spacing=SPACE_MD,
+            vertical_alignment=ft.CrossAxisAlignment.CENTER,
         )
 
-        if result >= 0:
-            page.snack_bar = ft.SnackBar(
-                content=ft.Text(f"Assessment saved for {skill_name}: {score}"),
-                action="OK",
-            )
-            page.snack_bar.open = True
-            score_input.value = ""
-            _refresh_skills_view(
-                page, assessment_vm, skills_vm, user_dropdown, skill_dropdown
-            )
-            page.update()
-        else:
-            page.snack_bar = ft.SnackBar(
-                content=ft.Text("Error: Skill not found. Please add the skill first."),
-                action="OK",
-            )
-            page.snack_bar.open = True
-            page.update()
-
-    submit_btn = ft.ElevatedButton("Save Assessment", on_click=on_submit, width=200)
-
-    # Assessment table section
-    assessment_rows = ft.DataTable(
-        columns=[
-            ft.DataColumn(ft.Text("User")),
-            ft.DataColumn(ft.Text("Skill")),
-            ft.DataColumn(ft.Text("Score")),
-            ft.DataColumn(ft.Text("Last Taken")),
-        ],
-        rows=[],
-    )
-
-    def _refresh_skills_view(
-        page, assessment_vm, skills_vm, user_dropdown, skill_dropdown
-    ):
+    def _refresh_skills_view(page, assessment_vm, skills_vm):
         """Refresh all data in the skills view."""
-        # Refresh user dropdown
-        all_users = list(assessment_vm.users.values())
-        user_dropdown.options = [
-            ft.dropdown.Option(
-                key=f"u_{u['id']}", text=f"{u['display_name']} ({u['email']})"
-            )
-            for u in all_users
-        ]
+        # Reload so rows added through the dialogs show up straight away.
+        load_all = getattr(assessment_vm, "_load_all", None)
+        if callable(load_all):
+            try:
+                load_all()
+            except Exception as exc:  # noqa: BLE001 — fall back to cached data
+                logger.warning("Could not reload data: %s", exc)
 
-        # Refresh skills table
-        all_assessments = assessment_vm.assessments
-        assessment_rows.rows = []
-        for assessment in all_assessments.values():
-            user = assessment_vm.users.get(assessment["user_id"], {})
-            assessment_rows.rows.append(
-                ft.DataRow(
-                    cells=[
-                        ft.DataCell(ft.Text(user.get("display_name", "Unknown"))),
-                        ft.DataCell(ft.Text(assessment["skill_name"])),
-                        ft.DataCell(ft.Text(str(assessment["score"]))),
-                        ft.DataCell(ft.Text(assessment.get("taken_at", "N/A"))),
-                    ],
+        try:
+            skill_names = list(skills_vm.get_skills())
+        except Exception:  # noqa: BLE001 — fall back to cached skills
+            skill_names = list(getattr(skills_vm, "skills", {}) or {})
+
+        # Per-skill aggregates: count, average score, top scorer.
+        aggregates = {
+            name: {"scores": [], "top_name": None, "top_score": -1}
+            for name in skill_names
+        }
+        for assessment in assessment_vm.assessments.values():
+            entry = aggregates.setdefault(
+                assessment["skill_name"],
+                {"scores": [], "top_name": None, "top_score": -1},
+            )
+            entry["scores"].append(assessment["score"])
+            if assessment["score"] > entry["top_score"]:
+                entry["top_score"] = assessment["score"]
+                user = assessment_vm.users.get(assessment["user_id"], {})
+                entry["top_name"] = user.get("display_name", "Unknown")
+
+        skill_cards = []
+        for skill_name, entry in aggregates.items():
+            count = len(entry["scores"])
+            avg = sum(entry["scores"]) / count if count else 0
+            top_name = entry["top_name"] or "None"
+            top_score = entry["top_score"] if count else 0
+            caption = f"{count} assessments · top: {top_name} ({top_score})"
+            skill_cards.append(
+                card(
+                    ft.Column(
+                        controls=[
+                            eyebrow(f"// {skill_name}"),
+                            ft.Text(
+                                skill_name,
+                                size=20,
+                                weight=WEIGHT_BOLD,
+                                color=TEXT_PRIMARY,
+                            ),
+                            ft.Text(
+                                f"{avg:.1f}",
+                                size=36,
+                                weight=WEIGHT_BOLD,
+                                color=score_color(avg),
+                            ),
+                            score_bar(avg, height=10),
+                            mono(caption, size=11, color=TEXT_TERTIARY),
+                        ],
+                        spacing=SPACE_SM,
+                    ),
+                    col={"xs": 12, "md": 6},
                 )
             )
+
+        if skill_cards:
+            library_column.controls = [
+                ft.ResponsiveRow(
+                    controls=skill_cards,
+                    spacing=SPACE_MD,
+                    run_spacing=SPACE_MD,
+                )
+            ]
+        else:
+            library_column.controls = [
+                text_body_small("No skills yet. Add a skill using Manage data above.")
+            ]
+
+        # Recent assessments: custom rows, newest data as stored.
+        assessments = list(assessment_vm.assessments.values())
+        if assessments:
+            recent_controls = []
+            for index, assessment in enumerate(assessments):
+                recent_controls.append(_assessment_row(assessment))
+                if index < len(assessments) - 1:
+                    recent_controls.append(divider())
+            recent_column.controls = recent_controls
+        else:
+            recent_column.controls = [
+                text_body_small(
+                    "No assessments yet. Record a score in Assessments."
+                )
+            ]
+
         page.update()
 
     # Initial data load
-    _refresh_skills_view(page, assessment_vm, skills_vm, user_dropdown, skill_dropdown)
+    _refresh_skills_view(page, assessment_vm, skills_vm)
 
-    # Buttons
-    add_user_btn = ft.OutlinedButton(
+    # Manage buttons
+    add_user_btn = secondary_button(
         "Add User",
         icon=ft.Icons.PERSON_ADD,
-        on_click=lambda e: _add_user_dialog(page, assessment_vm, skills_vm, user_dropdown, skill_dropdown, _refresh_skills_view),
-        width=150,
+        on_click=lambda e: _add_user_dialog(
+            page, assessment_vm, skills_vm, _refresh_skills_view
+        ),
+        width=160,
+        height=44,
     )
 
-    add_skill_btn = ft.OutlinedButton(
+    add_skill_btn = secondary_button(
         "Add Skill",
         icon=ft.Icons.ADD_BOX,
-        on_click=lambda e: _add_skill_dialog(page, assessment_vm, skills_vm, user_dropdown, skill_dropdown, _refresh_skills_view),
-        width=150,
+        on_click=lambda e: _add_skill_dialog(
+            page, assessment_vm, skills_vm, _refresh_skills_view
+        ),
+        width=160,
+        height=44,
     )
 
-    return ft.Column(
-        controls=[
-            ft.Text("Skills & Assessments", size=24, weight=ft.FontWeight.BOLD),
-            ft.Divider(height=24),
-            # Form section
-            ft.Text("Add New Assessment", size=20, weight=ft.FontWeight.BOLD),
-            ft.Row(
-                controls=[
-                    user_dropdown,
-                    skill_dropdown,
-                    score_input,
-                    submit_btn,
-                ],
-                spacing=12,
-                wrap=True,
-            ),
-            ft.Divider(height=24),
-            # Actions
-            ft.Row(
-                controls=[
-                    add_user_btn,
-                    add_skill_btn,
-                ],
-                spacing=12,
-            ),
-            ft.Divider(height=24),
-            # Assessment table
-            ft.Text("Assessment History", size=20, weight=ft.FontWeight.BOLD),
-            ft.Container(
-                content=ft.Column(
-                    controls=[assessment_rows],
-                    scroll=ft.ScrollMode.AUTO,
-                    expand=True,
+    # Manage row card
+    manage_card = card(
+        ft.Column(
+            controls=[
+                section_title(
+                    "01",
+                    "Manage data",
+                    "Add new users or skills to the system.",
                 ),
-                bgcolor=ft.Colors.GREY_50,
-                border_radius=8,
-                padding=16,
-                expand=True,
+                ft.Row(
+                    controls=[add_user_btn, add_skill_btn],
+                    spacing=SPACE_MD,
+                ),
+            ],
+            spacing=SPACE_MD,
+        )
+    )
+
+    # Skill library grid section
+    library_section = ft.Column(
+        controls=[
+            section_title(
+                "02",
+                "Skill library",
+                "Average score and top scorer for every skill.",
             ),
+            library_column,
         ],
-        expand=True,
+        spacing=SPACE_MD,
+    )
+
+    # Recent assessments card
+    recent_card = card(
+        ft.Column(
+            controls=[
+                section_title(
+                    "03",
+                    "Recent assessments",
+                    "Latest scores across every learner.",
+                ),
+                divider(),
+                recent_column,
+            ],
+            spacing=SPACE_MD,
+        )
+    )
+
+    content = ft.Column(
+        controls=[
+            page_header(
+                "Skills",
+                subtitle="Browse the skill library and see who tops each skill.",
+                eyebrow_text="// skill library",
+            ),
+            manage_card,
+            library_section,
+            recent_card,
+        ],
+        spacing=SPACE_XL,
         scroll=ft.ScrollMode.AUTO,
+        expand=True,
     )
 
+    return page_layout(content, padding=SPACE_XL)
 
-def _add_user_dialog(page: ft.Page, assessment_vm, skills_vm, user_dropdown, skill_dropdown, refresh_fn):
+
+def _add_user_dialog(page: ft.Page, assessment_vm, skills_vm, refresh_fn):
     """Show a dialog to add a new user."""
-    name_input = ft.TextField(label="Display Name", width=300)
-    email_input = ft.TextField(
-        label="Email", width=300, keyboard_type=ft.KeyboardType.EMAIL_ADDRESS
+    name_input = create_text_field(
+        label="Display Name",
+        hint_text="Enter display name",
+        width=360,
+        prefix_icon=ft.Icons.PERSON,
+        autofocus=True,
     )
-    password_input = ft.TextField(
-        label="Password (min 8 chars)", password=True, can_reveal_password=True, width=300
+    email_input = create_text_field(
+        label="Email",
+        hint_text="you@example.com",
+        width=360,
+        prefix_icon=ft.Icons.EMAIL,
+        keyboard_type=ft.KeyboardType.EMAIL,
+    )
+    password_input = create_text_field(
+        label="Password (min 8 chars)",
+        hint_text="Enter password",
+        width=360,
+        prefix_icon=ft.Icons.LOCK,
+        password=True,
+        can_reveal_password=True,
     )
 
     def save_user(e):
-        name = name_input.value.strip()
-        email = email_input.value.strip()
-        password = password_input.value.strip()
+        name = name_input.value.strip() if name_input.value else ""
+        email = email_input.value.strip() if email_input.value else ""
+        password = password_input.value.strip() if password_input.value else ""
+
         if not name or not email or not password:
-            page.snack_bar = ft.SnackBar(
-                content=ft.Text("Please enter name, email, and password"),
-                action="OK",
-            )
-            page.snack_bar.open = True
+            snack = get_snackbar_style("Please enter name, email, and password")
+            page.show_dialog(snack)
             page.update()
             return
+
         if len(password) < 8:
-            page.snack_bar = ft.SnackBar(
-                content=ft.Text("Password must be at least 8 characters"),
-                action="OK",
-            )
-            page.snack_bar.open = True
+            snack = get_snackbar_style("Password must be at least 8 characters")
+            page.show_dialog(snack)
             page.update()
             return
+
         try:
             from auth import hash_password
             from data.db import connect, create_schema
@@ -233,48 +318,55 @@ def _add_user_dialog(page: ft.Page, assessment_vm, skills_vm, user_dropdown, ski
                 add_user(conn, name, email, hash_password(password))
             finally:
                 conn.close()
-            page.snack_bar = ft.SnackBar(
-                content=ft.Text(f"User '{name}' added"),
-                action="OK",
-            )
-            page.snack_bar.open = True
-            refresh_fn(page, assessment_vm, skills_vm, user_dropdown, skill_dropdown)
+            snack = get_snackbar_style(f"User '{name}' added")
+            page.show_dialog(snack)
+            refresh_fn(page, assessment_vm, skills_vm)
         except (OSError, RuntimeError, ValueError) as exc:
-            page.snack_bar = ft.SnackBar(
-                content=ft.Text(f"Error: {exc}"),
-                action="OK",
-            )
-            page.snack_bar.open = True
+            snack = get_snackbar_style(f"Error: {exc}")
+            page.show_dialog(snack)
         page.update()
 
-    dlg = ft.AlertDialog(
-        title=ft.Text("Add New User"),
-        content=ft.Column(
+    dlg = get_dialog_style(
+        "Add New User",
+        ft.Column(
             controls=[name_input, email_input, password_input],
+            spacing=SPACE_MD,
+            tight=True,
             width=400,
         ),
         actions=[
-            ft.TextButton("Cancel", on_click=lambda e: _close_dlg(page, dlg)),
-            ft.TextButton("Save", on_click=save_user),
+            secondary_button(
+                "Cancel",
+                on_click=lambda e: page.pop_dialog(),
+                height=44,
+            ),
+            primary_button(
+                "Save",
+                icon=ft.Icons.SAVE,
+                on_click=save_user,
+                height=44,
+            ),
         ],
+        width=440,
     )
-    page.dialog = dlg
-    dlg.open = True
-    page.update()
+    page.show_dialog(dlg)
 
 
-def _add_skill_dialog(page: ft.Page, assessment_vm, skills_vm, user_dropdown, skill_dropdown, refresh_fn):
+def _add_skill_dialog(page: ft.Page, assessment_vm, skills_vm, refresh_fn):
     """Show a dialog to add a new skill."""
-    skill_input = ft.TextField(label="Skill Name", width=300)
+    skill_input = create_text_field(
+        label="Skill Name",
+        hint_text="e.g., Python, SQL, Git",
+        width=360,
+        prefix_icon=ft.Icons.PSYCHOLOGY,
+        autofocus=True,
+    )
 
     def save_skill(e):
-        skill_name = skill_input.value.strip()
+        skill_name = skill_input.value.strip() if skill_input.value else ""
         if not skill_name:
-            page.snack_bar = ft.SnackBar(
-                content=ft.Text("Please enter a skill name"),
-                action="OK",
-            )
-            page.snack_bar.open = True
+            snack = get_snackbar_style("Please enter a skill name")
+            page.show_dialog(snack)
             page.update()
             return
         try:
@@ -287,31 +379,35 @@ def _add_skill_dialog(page: ft.Page, assessment_vm, skills_vm, user_dropdown, sk
                     add_skill(conn, skill_name)
             finally:
                 conn.close()
-            page.snack_bar = ft.SnackBar(
-                content=ft.Text(f"Skill '{skill_name}' added"),
-                action="OK",
-            )
-            page.snack_bar.open = True
-            refresh_fn(page, assessment_vm, skills_vm, user_dropdown, skill_dropdown)
+            snack = get_snackbar_style(f"Skill '{skill_name}' added")
+            page.show_dialog(snack)
+            refresh_fn(page, assessment_vm, skills_vm)
         except (OSError, RuntimeError, ValueError) as exc:
-            page.snack_bar = ft.SnackBar(
-                content=ft.Text(f"Error: {exc}"),
-                action="OK",
-            )
-            page.snack_bar.open = True
+            snack = get_snackbar_style(f"Error: {exc}")
+            page.show_dialog(snack)
         page.update()
 
-    dlg = ft.AlertDialog(
-        title=ft.Text("Add New Skill"),
-        content=ft.Column(
+    dlg = get_dialog_style(
+        "Add New Skill",
+        ft.Column(
             controls=[skill_input],
+            spacing=SPACE_MD,
+            tight=True,
             width=400,
         ),
         actions=[
-            ft.TextButton("Cancel", on_click=lambda e: _close_dlg(page, dlg)),
-            ft.TextButton("Save", on_click=save_skill),
+            secondary_button(
+                "Cancel",
+                on_click=lambda e: page.pop_dialog(),
+                height=44,
+            ),
+            primary_button(
+                "Save",
+                icon=ft.Icons.SAVE,
+                on_click=save_skill,
+                height=44,
+            ),
         ],
+        width=440,
     )
-    page.dialog = dlg
-    dlg.open = True
-    page.update()
+    page.show_dialog(dlg)
