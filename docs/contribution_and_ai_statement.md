@@ -10,14 +10,16 @@
 
 ## AI Use Disclosure
 
-AI assistance (Claude) was used for:
-- Code scaffolding and boilerplate generation
-- Debugging assistance (e.g., sign-in flow, database schema setup)
-- Documentation drafting (README, SRS, architecture, test plan)
-- Test case generation
+| Tool | Asked | Used | Changed / reviewed |
+|---|---|---|---|
+| Claude (earlier work; team to confirm) | Scaffolding, sign-in debugging, docs, and test ideas | Earlier project code and documentation | Team review is required; exact prompts and commit mapping should be completed by the team |
+| OpenAI Codex (December 12, 2026) | Compare the current codebase with the combined project guide and implement missing requirements | Session/session revalidation, first-run demo-seed changes, permission-checked service operations, test expectation updates, and drafts of IAS documentation and README | Changes are in the current working tree; contributors must review, correct, and attribute them before submission |
 
-Core security code (bcrypt hashing, parameterized SQL), IAS documents, and
-manual testing were written by the team without AI, per the IAS rules.
+AI was used to draft or modify core security code and IAS documents in this
+work session. The earlier statement that all core security code and IAS
+documents were written without AI is no longer accurate. The team must review
+this work against course rules and complete the exact prompt/use/commit record
+required by the instructor before submission.
 
 ## IAS Compliance
 
@@ -26,4 +28,3 @@ manual testing were written by the team without AI, per the IAS rules.
 - Parameterized SQL (? placeholders) everywhere
 - Deny-by-default for match approval (requester cannot approve own request)
 - Logging to file in user data folder (no console in packaged app)
-EOF

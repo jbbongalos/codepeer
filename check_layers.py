@@ -5,9 +5,9 @@ Checks that:
 - ViewModels do not import flet
 - Services do not import views
 
-Note: Some views currently import data.db for schema setup and data.repository
-for simple CRUD. This is a known technical debt. The ideal pattern is for
-views to go through ViewModels only.
+This check is BLOCKING (exit 1 on violations) per the combined guide
+Section 5.1: every protected operation must go through the service gate.
+Exceptions are listed explicitly below with rationale.
 """
 
 import ast
@@ -53,11 +53,11 @@ for root, dirs, files in os.walk("src/services"):
             check_file(os.path.join(root, f), ["views."])
 
 if VIOLATIONS:
-    print("Layer violations found (known technical debt):")
+    print("Layer violations found:")
     for v in VIOLATIONS:
         print(f"  - {v}")
-    print("\nRecommendation: Refactor views to use ViewModels instead of direct data access.")
-    sys.exit(0)  # Non-blocking: report but don't fail
+    print("\nRecommendation: Refactor views to use ViewModels/services instead of direct data access.")
+    sys.exit(1)  # Blocking per guide Section 5.1
 else:
     print("All layer checks passed. No violations found.")
     sys.exit(0)
