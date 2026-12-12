@@ -12,19 +12,25 @@ cd C:\Path\to\project\folder\
 python main.py
 ```
 
-Or with Flet:
+Or with Flet (from the project root):
 ```bash
 cd C:\Path\to\project\folder\
-flet run src/main.py
+flet run
 ```
 
 A desktop window opens. On first run, a SQLite database is created in your user data folder.
+
+**Fastest way to test:** demo accounts are seeded automatically on first
+run (empty database). Sign in as `demo.alice@codepeer.dev` / `demo1234`;
+Bob (Python 95) and Carol (Python 85) are ready-made peers for TC-05, and
+My Matches already contains a match in every status for TC-10…TC-13.
+Re-seed or remove them any time with `python seed_demo.py` / `--reset`.
 
 ## 3. Automated Tests
 
 ```bash
 cd C:\Path\to\project\folder\
-python -m pytest -v        # 56 tests, all should pass
+python -m pytest -v        # 69 tests, all should pass
 python -m ruff check .     # All checks passed
 ```
 
@@ -38,7 +44,7 @@ Open the app and walk through each scenario. Record results in `docs/test_plan.m
 
 ### TC-02: Login wrong password
 - **Steps:** Enter valid email + wrong password → click Sign In
-- **Expected:** "Invalid email or password." error, no traceback
+- **Expected:** "Incorrect password. Please try again." error, no traceback
 
 ### TC-03: Create assessment score 95
 - **Steps:** Login → Skill Assessments → select skill, enter score 95 → Save
@@ -49,8 +55,8 @@ Open the app and walk through each scenario. Record results in `docs/test_plan.m
 - **Expected:** Friendly error (score must be 0-100)
 
 ### TC-05: Suggest peers
-- **Steps:** Register 3 users, each assess same skill with scores 90, 85, 70 → login as learner → Find Mentors
-- **Expected:** Up to 3 peers shown, sorted by score descending
+- **Steps:** Register 3 users; each account records its own score for the same skill (90, 85, 70) in Assessments → login as learner → Find Peers → search the skill
+- **Expected:** Up to 3 peers shown (80+ only), sorted by score descending
 
 ### TC-06: Self not suggested
 - **Steps:** Learner has score 90 in skill, search peers
@@ -61,28 +67,28 @@ Open the app and walk through each scenario. Record results in `docs/test_plan.m
 - **Expected:** User B not in results
 
 ### TC-08: Request match
-- **Steps:** Learner clicks "Request Match" on a peer
-- **Expected:** Match created, status = Requested
+- **Steps:** Learner clicks "Request match" on a peer card
+- **Expected:** Match persisted with status = Requested (visible in My Matches)
 
 ### TC-09: Requester cannot approve
-- **Steps:** Requester clicks Accept on their own request
+- **Steps:** Service layer — requester attempts to accept own request (unit-tested in `tests/test_match_service.py`)
 - **Expected:** SeparationOfDutiesError
 
 ### TC-10: Helper accepts
-- **Steps:** Helper clicks Accept
+- **Steps:** Helper sets the status dropdown to Accepted
 - **Expected:** Status = Accepted
 
 ### TC-11: Complete match
-- **Steps:** Accepted → click Complete
+- **Steps:** Accepted → set status dropdown to Completed
 - **Expected:** Status = Completed
 
 ### TC-12: Reopen declined
-- **Steps:** Declined → click Reopen
+- **Steps:** Declined → set status dropdown to Requested
 - **Expected:** Status = Requested
 
 ### TC-13: Undo
-- **Steps:** Accept → click Undo
-- **Expected:** Back to Requested
+- **Steps:** Change status via dropdown (e.g. Accept) → click Undo on that card
+- **Expected:** Previous status restored (Back to Requested)
 
 ### TC-14: Summary view
 - **Steps:** Open Summary view
@@ -94,7 +100,7 @@ Open the app and walk through each scenario. Record results in `docs/test_plan.m
 
 ### TC-16: Desktop layout
 - **Steps:** Resize window to 1280px width
-- **Expected:** NavigationRail shown, no overlap
+- **Expected:** Sidebar navigation shown, no overlap
 
 ## 5. UAT (3 users)
 
@@ -107,6 +113,6 @@ Open the app and walk through each scenario. Record results in `docs/test_plan.m
 ## 6. After Testing
 
 Fill in results in `docs/test_plan.md` and update the test summary report section with:
-- pytest result: 56 passed
+- pytest result: 69 passed
 - ruff: All checks passed
 - Coverage: run `pytest --cov=src --cov-report=term-missing`
