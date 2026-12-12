@@ -109,7 +109,7 @@ def auth_view(page: ft.Page, on_success: callable) -> ft.Container:
 
     su_password = create_text_field(
         label="Password",
-        hint_text="At least 8 characters",
+        hint_text="At least 12 characters",
         prefix_icon=ft.Icons.LOCK_OUTLINED,
         width=form_width,
         password=True,
@@ -155,10 +155,12 @@ def auth_view(page: ft.Page, on_success: callable) -> ft.Container:
             error("Please enter both email and password")
             return
 
-        # bcrypt verification is the slow part: show progress meanwhile.
+        # Authentication (bcrypt verify, lockout, audit) is the slow
+        # part: show progress meanwhile. The backend returns one generic
+        # error for unknown email / wrong password / inactive / locked.
         with busy_state(page, si_button, si_busy):
+            conn = connect()
             try:
-                conn = connect()
                 try:
                     user = login_user(conn, email, password)
                 finally:
@@ -169,6 +171,8 @@ def auth_view(page: ft.Page, on_success: callable) -> ft.Container:
             except (sqlite3.Error, OSError):
                 error("Unable to sign in right now. Please try again.")
                 return
+            finally:
+                conn.close()
 
             page.data = {"authenticated": True, "user": user}
             page.current_user_id = user["id"]
