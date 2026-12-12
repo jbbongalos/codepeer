@@ -37,7 +37,19 @@ from utils.design_system import (
     text_button,
     text_title_large,
 )
-from viewmodels.match_workflow import change_status
+
+try:
+    from services.db_match_service import SeparationOfDutiesError
+    from services.db_match_service import (
+        change_status as service_change_status,
+    )
+    from services.db_match_service import undo_status as service_undo_status
+except ModuleNotFoundError:
+    from src.services.db_match_service import SeparationOfDutiesError
+    from src.services.db_match_service import (
+        change_status as service_change_status,
+    )
+    from src.services.db_match_service import undo_status as service_undo_status
 
 STATUSES = ["Requested", "Accepted", "Declined", "Completed"]
 
@@ -61,22 +73,29 @@ def matches_view(page: ft.Page) -> ft.Container:
 
     state = {"filter": "All", "last_match_id": None, "last_prev_status": None}
 
-    def _update_match_status(match_id: int, new_status: str):
-        """Update match status in database."""
+    def _apply_status_change(match_id: int, new_status: str):
+        """Change a match status through the permission-checked service."""
         conn = connect()
         try:
             create_schema(conn)
-            from data.repository import update_match_status
+            service_change_status(conn, match_id, new_status, user_id)
+        finally:
+            conn.close()
 
-            update_match_status(conn, match_id, new_status)
+    def _undo_match_status(match_id: int, prior_status: str):
+        """Undo a status change through the permission-checked service."""
+        conn = connect()
+        try:
+            create_schema(conn)
+            service_undo_status(conn, match_id, prior_status, user_id)
         finally:
             conn.close()
 
     def _undo_last_change(e):
         """Roll back the most recent status change made in this session.
 
-        Bypasses the transition rules on purpose (like the service-layer
-        undo stack): it restores the status this user just changed from.
+        Goes through the service layer, which re-checks that the actor
+        is a match party holding the permission for the restored state.
         """
         mid = state["last_match_id"]
         prev = state["last_prev_status"]
@@ -87,7 +106,22 @@ def matches_view(page: ft.Page) -> ft.Container:
             page.show_dialog(snack)
             page.update()
             return
-        _update_match_status(mid, prev)
+        try:
+            with busy_state(page, e.control):
+                _undo_match_status(mid, prev)
+        except (SeparationOfDutiesError, ValueError, KeyError) as exc:
+            snack = get_snackbar_style(str(exc), CORAL_DARK)
+            page.show_dialog(snack)
+            page.update()
+            return
+        except PermissionError:
+            snack = get_snackbar_style(
+                "You don't have permission to undo this change.",
+                CORAL_DARK,
+            )
+            page.show_dialog(snack)
+            page.update()
+            return
         for m in matches:
             if m.get("id") == mid:
                 m["status"] = prev
@@ -221,22 +255,30 @@ def matches_view(page: ft.Page) -> ft.Container:
         def on_status_change(e, mid=match_id, curr=status, m=match):
             new_status = e.control.value
             try:
-                new_valid_status = change_status(curr, new_status)
+                # The service layer enforces transitions, permissions,
+                # separation of duties, and writes the audit entry.
                 with busy_state(page, e.control):
-                    _update_match_status(mid, new_valid_status)
+                    _apply_status_change(mid, new_status)
                 state["last_match_id"] = mid
                 state["last_prev_status"] = curr
-                m["status"] = new_valid_status
+                m["status"] = new_status
                 snack = get_snackbar_style(
-                    f"Status updated to {new_valid_status}"
+                    f"Status updated to {new_status}"
                 )
                 page.show_dialog(snack)
                 render_filters()
                 render_list()
-            except ValueError as exc:
-                # Revert dropdown on invalid transition
+            except (SeparationOfDutiesError, ValueError, KeyError) as exc:
+                # Revert dropdown on invalid transition / SoD refusal
                 e.control.value = curr
                 snack = get_snackbar_style(str(exc), CORAL_DARK)
+                page.show_dialog(snack)
+            except PermissionError:
+                e.control.value = curr
+                snack = get_snackbar_style(
+                    "You don't have permission to make this change.",
+                    CORAL_DARK,
+                )
                 page.show_dialog(snack)
             page.update()
 
