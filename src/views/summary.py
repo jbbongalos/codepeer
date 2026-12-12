@@ -232,6 +232,43 @@ def summary_view(page: ft.Page) -> ft.Container:
         )
     )
 
+    # Counts table (R7): computed values, one row per status.
+    table_rows = []
+    for status in ("Requested", "Accepted", "Declined", "Completed"):
+        share = (counts[status] / total * 100) if total else 0.0
+        table_rows.append(
+            ft.DataRow(
+                cells=[
+                    ft.DataCell(ft.Text(status)),
+                    ft.DataCell(ft.Text(str(counts[status]))),
+                    ft.DataCell(ft.Text(f"{share:.1f}%")),
+                ]
+            )
+        )
+
+    counts_table_card = card(
+        ft.Column(
+            controls=[
+                section_title(
+                    "03",
+                    "Counts by status",
+                    "Computed from your stored matches.",
+                ),
+                ft.DataTable(
+                    columns=[
+                        ft.DataColumn("Status"),
+                        ft.DataColumn("Count", numeric=True),
+                        ft.DataColumn("Share", numeric=True),
+                    ],
+                    rows=table_rows,
+                    show_bottom_border=True,
+                ),
+            ],
+            spacing=SPACE_MD,
+            tight=True,
+        )
+    )
+
     content = ft.Column(
         controls=[
             page_header(
@@ -247,6 +284,7 @@ def summary_view(page: ft.Page) -> ft.Container:
             total_panel,
             pipeline_card,
             progress_card,
+            counts_table_card,
         ],
         spacing=SPACE_XL,
         scroll=ft.ScrollMode.AUTO,
