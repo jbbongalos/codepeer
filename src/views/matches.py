@@ -20,6 +20,7 @@ from utils.design_system import (
     TEXT_TERTIARY,
     WEIGHT_BOLD,
     avatar,
+    busy_state,
     card,
     chip,
     divider,
@@ -221,7 +222,8 @@ def matches_view(page: ft.Page) -> ft.Container:
             new_status = e.control.value
             try:
                 new_valid_status = change_status(curr, new_status)
-                _update_match_status(mid, new_valid_status)
+                with busy_state(page, e.control):
+                    _update_match_status(mid, new_valid_status)
                 state["last_match_id"] = mid
                 state["last_prev_status"] = curr
                 m["status"] = new_valid_status

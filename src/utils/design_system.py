@@ -15,6 +15,8 @@ Coral is kept only for error / declined semantics. Scores deepen with
 competency: under 60 coral, 60+ BLUE_600, 80+ BLUE_800 (the mentor bar).
 """
 
+from contextlib import contextmanager
+
 import flet as ft
 
 # =============================================================================
@@ -1088,9 +1090,36 @@ def empty_state(icon, title, message, action=None):
 
 
 def loading_indicator(size=24, color=BLUE_600):
+    """Small spinner shown while a synchronous action is running."""
     return ft.ProgressRing(
         width=size, height=size, stroke_width=3, color=color
     )
+
+
+@contextmanager
+def busy_state(page, button=None, indicator=None):
+    """Disable an action and show its spinner for one synchronous handler.
+
+    Usage:
+        with busy_state(page, save_button, save_busy):
+            do_work()
+
+    Restores both controls (and repaints) even when the block returns
+    early or raises, so a button can never be left stuck disabled.
+    """
+    if button is not None:
+        button.disabled = True
+    if indicator is not None:
+        indicator.visible = True
+    page.update()
+    try:
+        yield
+    finally:
+        if button is not None:
+            button.disabled = False
+        if indicator is not None:
+            indicator.visible = False
+        page.update()
 
 
 def switch_to(page, index):
