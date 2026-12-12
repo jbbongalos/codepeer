@@ -1,0 +1,133 @@
+"""Tests for the demo dataset seeder."""
+
+from src.auth import verify_password
+from src.data.db import connect
+from src.data.demo_seed import (
+    DEMO_PASSWORD,
+    DEMO_USERS,
+    reset_demo,
+    seed_demo,
+    seed_if_empty,
+)
+from src.data.repository import (
+    add_user,
+    get_user_by_email,
+    list_assessments,
+    list_matches,
+)
+
+
+def _db(tmp_path, monkeypatch):
+    monkeypatch.setenv("FLET_APP_STORAGE_DATA", str(tmp_path))
+    return str(tmp_path / "codepeer.db")
+
+
+def test_seed_creates_users_scores_and_matches(tmp_path, monkeypatch):
+    _db(tmp_path, monkeypatch)
+
+    summary = seed_demo()
+    assert summary["users_created"] == len(DEMO_USERS)
+    assert summary["assessments_created"] == 16
+    assert summary["matches_created"] == 4
+
+    conn = connect()
+    alice = get_user_by_email(conn, "demo.alice@codepeer.dev")
+    assert alice is not None
+    assert alice["display_name"] == "Alice Rivera"
+
+    scores = {
+        a["skill_name"]: a["score"]
+        for a in list_assessments(conn, alice["id"])
+    }
+    assert scores == {
+        "Python": 45,
+        "SQL": 88,
+        "Git": 92,
+        "JavaScript": 38,
+    }
+
+    matches = list_matches(conn, alice["id"])
+    by_skill = {m["skill_name"]: m["status"] for m in matches}
+    assert by_skill == {
+        "Python": "Requested",
+        "SQL": "Accepted",
+        "Git": "Completed",
+        "JavaScript": "Declined",
+    }
+    conn.close()
+
+
+def test_seed_is_idempotent_and_password_verifies(tmp_path, monkeypatch):
+    _db(tmp_path, monkeypatch)
+    seed_demo()
+
+    second = seed_demo()
+    assert second == {
+        "users_created": 0,
+        "assessments_created": 0,
+        "matches_created": 0,
+    }
+
+    conn = connect()
+    bob = get_user_by_email(conn, "demo.bob@codepeer.dev")
+    conn.close()
+    assert bob is not None
+
+
+def test_demo_password_actually_signs_in(tmp_path, monkeypatch):
+    _db(tmp_path, monkeypatch)
+    seed_demo()
+
+    from src.data.db import connect as connect2
+
+    conn = connect2()
+    row = conn.execute(
+        "SELECT password_hash FROM users WHERE email = ?",
+        ("demo.alice@codepeer.dev",),
+    ).fetchone()
+    conn.close()
+    assert verify_password(DEMO_PASSWORD, row["password_hash"])
+
+
+def test_seed_if_empty_seeds_fresh_database_once(tmp_path, monkeypatch):
+    _db(tmp_path, monkeypatch)
+
+    assert seed_if_empty() is True
+    assert seed_if_empty() is False
+
+    conn = connect()
+    assert get_user_by_email(conn, "demo.alice@codepeer.dev") is not None
+    conn.close()
+
+
+def test_seed_if_empty_skips_databases_with_real_users(tmp_path, monkeypatch):
+    _db(tmp_path, monkeypatch)
+    conn = connect()
+    add_user(conn, "Real Person", "real@example.com", "hash")
+    conn.close()
+
+    assert seed_if_empty() is False
+
+    conn = connect()
+    assert get_user_by_email(conn, "demo.alice@codepeer.dev") is None
+    conn.close()
+
+
+def test_reset_removes_only_demo_users(tmp_path, monkeypatch):
+    _db(tmp_path, monkeypatch)
+    seed_demo()
+
+    conn = connect()
+    keep_id = add_user(conn, "Real Person", "real@example.com", "hash")
+    conn.close()
+
+    removed = reset_demo()
+    assert removed["users"] == len(DEMO_USERS)
+    assert removed["assessments"] == 16
+    assert removed["matches"] == 4
+
+    conn = connect()
+    assert get_user_by_email(conn, "demo.alice@codepeer.dev") is None
+    assert get_user_by_email(conn, "real@example.com") is not None
+    assert get_user_by_email(conn, "real@example.com")["id"] == keep_id
+    conn.close()

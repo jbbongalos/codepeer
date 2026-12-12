@@ -9,13 +9,17 @@ try:
         get_candidates,
         get_skill_id,
         list_assessments,
+        list_matches,
         list_skills,
         list_users,
         save_assessment,
     )
+    from src.services.match_service import (
+        request_match as _service_request_match,
+    )
     from src.viewmodels.match_workflow import change_status
 except ImportError:
-    # Running from src/ (e.g. `python src/main.py`): src/ itself is on sys.path
+    # Running with src/ itself on sys.path (packaged Flet app):
     from data.db import connect, create_schema
     from data.repository import (
         add_skill,
@@ -23,9 +27,13 @@ except ImportError:
         get_candidates,
         get_skill_id,
         list_assessments,
+        list_matches,
         list_skills,
         list_users,
         save_assessment,
+    )
+    from services.match_service import (
+        request_match as _service_request_match,
     )
     from viewmodels.match_workflow import change_status
 
@@ -92,7 +100,7 @@ class AssessmentViewModel(ViewModelBase):
             self.assessments = {}
             for u_id in self.users:
                 for a in list_assessments(conn, u_id):
-                    self.assessments[a["id"]] = a
+                    self.assessments[a["id"]] = {**a, "user_id": u_id}
         finally:
             if own_conn:
                 conn.close()
@@ -161,6 +169,37 @@ class MatchingViewModel(AssessmentViewModel):
         finally:
             conn.close()
         return self.suggest_peers(learner_id, skill_name, candidates, blocked)
+
+    def request_match(self, learner_id: int, helper_id: int, skill_name: str) -> int:
+        """Persist a match request via the match service.
+
+        Raises ValueError for a self-request, an unknown skill, or when an
+        active (Requested/Accepted) request for the same peer+skill
+        already exists. Returns the new match id.
+        """
+        if learner_id == helper_id:
+            raise ValueError("You cannot request yourself as a peer.")
+        conn = connect()
+        try:
+            create_schema(conn)
+            skill_id = get_skill_id(conn, skill_name)
+            if skill_id is None:
+                raise ValueError(f"Unknown skill: {skill_name!r}")
+            for existing in list_matches(conn, learner_id):
+                if (
+                    existing["helper_id"] == helper_id
+                    and existing.get("skill_name") == skill_name
+                    and existing["status"] in ("Requested", "Accepted")
+                ):
+                    raise ValueError(
+                        "You already have an active request with this peer "
+                        f"for {skill_name}."
+                    )
+            return _service_request_match(
+                conn, learner_id, helper_id, skill_id
+            )
+        finally:
+            conn.close()
 
 
 class WorkflowViewModel(ViewModelBase):

@@ -1,187 +1,315 @@
-"""Mentor matching view - find mentors based on skill scores."""
+"""Find Peers view - search for mentors based on skill scores."""
 
 import flet as ft
 
+from utils.design_system import (
+    BLUE_50,
+    BLUE_200,
+    BLUE_400,
+    BLUE_600,
+    BLUE_800,
+    CORAL_DARK,
+    CORAL_TINT,
+    RADIUS_FULL,
+    SPACE_LG,
+    SPACE_MD,
+    SPACE_SM,
+    SPACE_XL,
+    SPACE_XS,
+    TEXT_ON_DARK_DIM,
+    TEXT_TERTIARY,
+    WEIGHT_BOLD,
+    avatar,
+    card,
+    chip,
+    create_text_field,
+    dark_panel,
+    empty_state,
+    get_snackbar_style,
+    icon_box,
+    mono,
+    page_header,
+    page_layout,
+    primary_button,
+    score_badge,
+    score_bar,
+    secondary_button,
+    text_title_large,
+)
 from viewmodels import MatchingViewModel
 
+QUICK_SKILLS = ["Python", "SQL", "Git", "JavaScript", "Java", "C++"]
 
-def matching_view(page: ft.Page) -> ft.Column:
-    """Return the Find Mentors screen."""
+# Cycling (bg, fg) pairs for peer avatars, down the blue ramp.
+AVATAR_PALETTE = [
+    (BLUE_50, BLUE_800),
+    (BLUE_200, BLUE_800),
+    (BLUE_50, BLUE_600),
+    (CORAL_TINT, CORAL_DARK),
+    (BLUE_200, BLUE_600),
+]
+
+TIPS = [
+    "• Be specific with skill names (e.g., 'Python' not 'Programming')",
+    (
+        "• Searches run as you, the signed-in user — your past peers are "
+        "hidden automatically"
+    ),
+    "• A request is saved instantly; track it under My Matches",
+]
+
+
+def matching_view(page: ft.Page) -> ft.Container:
+    """Return the Find Peers screen."""
     matching_vm = MatchingViewModel(page)
 
-    # Search form
-    skill_input = ft.TextField(
+    # The signed-in user is always the learner — no ID typing.
+    learner_id = getattr(page, "current_user_id", 1) or 1
+
+    skill_input = create_text_field(
         label="Skill Name",
         hint_text="e.g., Python, SQL, Git",
-        width=400,
+        prefix_icon=ft.Icons.PSYCHOLOGY,
     )
 
-    learner_input = ft.TextField(
-        label="Your User ID",
-        hint_text="e.g., 1",
-        width=200,
-        keyboard_type=ft.KeyboardType.NUMBER,
-    )
-
-    blocked_ids_input = ft.TextField(
-        label="Blocked Mentors (comma separated IDs)",
-        hint_text="e.g., 2, 3",
-        width=400,
-    )
-
-    def show_results(e):
-        skill_name = skill_input.value.strip()
-        if not skill_name:
-            page.snack_bar = ft.SnackBar(
-                content=ft.Text("Please enter a skill name"),
-                action="OK",
-            )
-            page.snack_bar.open = True
-            page.update()
-            return
-
-        try:
-            learner_id = int(learner_input.value.strip())
-        except ValueError:
-            page.snack_bar = ft.SnackBar(
-                content=ft.Text("Please enter a valid user ID"),
-                action="OK",
-            )
-            page.snack_bar.open = True
-            page.update()
-            return
-
-        blocked_ids = frozenset()
-        if blocked_ids_input.value.strip():
-            try:
-                blocked_ids = frozenset(
-                    int(item.strip())
-                    for item in blocked_ids_input.value.split(",")
-                    if item.strip()
-                )
-            except ValueError:
-                page.snack_bar = ft.SnackBar(
-                    content=ft.Text("Invalid blocked users format"),
-                    action="OK",
-                )
-                page.snack_bar.open = True
-                page.update()
-                return
-
-        suggestions = matching_vm.suggest_peers(
-            learner_id=learner_id,
-            skill_name=skill_name,
-            blocked_ids=blocked_ids,
-        )
-
-        result_controls = []
-        if suggestions:
-            for suggestion in suggestions:
-                mentor_id = suggestion.get("user_id")
-
-                def on_request(e, mid=mentor_id):
-                    _request_mentorship(e, mid, skill_name)
-
-                result_controls.append(
-                    ft.Card(
-                        content=ft.Container(
-                            content=ft.Row(
-                                controls=[
-                                    ft.Icon(ft.Icons.SCHOOL, size=24, color=ft.Colors.BLUE_600),
-                                    ft.Column(
-                                        controls=[
-                                            ft.Text(
-                                                f"{suggestion.get('display_name', 'Mentor')}",
-                                                weight=ft.FontWeight.BOLD,
-                                                size=16,
-                                            ),
-                                            ft.Text(
-                                                f"Skill: {suggestion.get('skill_name', '')}",
-                                                size=14,
-                                                color=ft.Colors.GREY_600,
-                                            ),
-                                            ft.Text(
-                                                f"Score: {suggestion.get('score', 0)}",
-                                                size=14,
-                                                color=ft.Colors.GREY_600,
-                                            ),
-                                        ],
-                                        spacing=4,
-                                    ),
-                                    ft.ElevatedButton(
-                                        "Request Mentorship",
-                                        icon=ft.Icons.SEND,
-                                        on_click=on_request,
-                                    ),
-                                ],
-                                alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
-                                spacing=16,
-                            ),
-                            padding=16,
-                        ),
-                    )
-                )
-        else:
-            result_controls.append(
-                ft.Text(
-                    "No eligible mentors found for this skill. "
-                    "Try a different skill or lower the score threshold.",
-                    size=14,
-                    color=ft.Colors.GREY_600,
-                )
-            )
-
-        page.open(
-            ft.AlertDialog(
-                title=ft.Text("Mentor Suggestions"),
-                content=ft.Column(
-                    controls=result_controls,
-                    width=600,
-                    scroll=ft.ScrollMode.AUTO,
-                ),
-                actions=[
-                    ft.TextButton("Close", on_click=lambda e: page.close_dialog()),
-                ],
-            )
-        )
-
-    def _request_mentorship(e, mentor_id, skill_name):
-        """Request mentorship from a mentor."""
-        page.snack_bar = ft.SnackBar(
-            content=ft.Text(f" Mentorship request sent to mentor {mentor_id} for {skill_name}!"),
-            action="OK",
-        )
-        page.snack_bar.open = True
-        page.close_dialog()
-        page.update()
-
-    return ft.Column(
-        controls=[
-            ft.Text("Find a Mentor", size=24, weight=ft.FontWeight.BOLD),
-            ft.Text(
-                "Search for mentors who can help you learn a new skill. "
-                "Mentors must have a score of 80+ in the skill.",
-                size=14,
-                color=ft.Colors.GREY_600,
-            ),
-            ft.Divider(height=24),
+    def _placeholder():
+        """Code-window style resting state for the results area."""
+        return dark_panel(
             ft.Row(
                 controls=[
-                    skill_input,
-                    learner_input,
-                    blocked_ids_input,
+                    mono("$", size=13, color=BLUE_400, weight=WEIGHT_BOLD),
+                    mono(
+                        "run a search — peers scoring 80+ in your skill "
+                        "will appear here",
+                        size=13,
+                        color=TEXT_ON_DARK_DIM,
+                    ),
                 ],
-                spacing=12,
-                wrap=True,
+                spacing=SPACE_SM,
+                vertical_alignment=ft.CrossAxisAlignment.CENTER,
             ),
-            ft.Divider(height=24),
-            ft.ElevatedButton(
-                "Find Mentors",
-                on_click=show_results,
-                width=200,
-                icon=ft.Icons.SEARCH,
-            ),
-        ],
-        expand=True,
-        scroll=ft.ScrollMode.AUTO,
+            padding=SPACE_LG,
+        )
+
+    # Inline results live here (no modal dialog).
+    results_container = ft.Column(
+        controls=[_placeholder()],
+        spacing=SPACE_MD,
     )
+
+    def _request_mentorship(e, mentor_id, skill_name, mentor_name):
+        """Persist a match request through the ViewModel/service."""
+        try:
+            matching_vm.request_match(learner_id, mentor_id, skill_name)
+        except ValueError as exc:
+            snack = get_snackbar_style(str(exc), CORAL_DARK)
+        else:
+            snack = get_snackbar_style(
+                f"Request sent to {mentor_name} for {skill_name}!",
+                BLUE_600,
+            )
+        page.show_dialog(snack)
+        page.update()
+
+    def _peer_card(suggestion, index, skill_name):
+        display_name = suggestion.get("display_name", "Peer")
+        mentor_id = suggestion.get("user_id")
+        score = int(suggestion.get("score", 0) or 0)
+        bg, fg = AVATAR_PALETTE[index % len(AVATAR_PALETTE)]
+
+        def on_request(e, mid=mentor_id, name=display_name):
+            _request_mentorship(e, mid, skill_name, name)
+
+        return card(
+            ft.Row(
+                controls=[
+                    mono(
+                        f"#{index + 1}",
+                        size=13,
+                        color=BLUE_600,
+                        weight=WEIGHT_BOLD,
+                    ),
+                    avatar(display_name, size=48, bg=bg, fg=fg),
+                    ft.Column(
+                        controls=[
+                            ft.Row(
+                                controls=[
+                                    text_title_large(display_name),
+                                    chip(
+                                        suggestion.get("skill_name", ""),
+                                        bg=BLUE_50,
+                                        fg=BLUE_800,
+                                        icon=ft.Icons.PSYCHOLOGY,
+                                    ),
+                                ],
+                                spacing=SPACE_SM,
+                                vertical_alignment=(
+                                    ft.CrossAxisAlignment.CENTER
+                                ),
+                            ),
+                            ft.Row(
+                                controls=[
+                                    score_bar(score),
+                                    score_badge(score),
+                                ],
+                                spacing=SPACE_MD,
+                                vertical_alignment=(
+                                    ft.CrossAxisAlignment.CENTER
+                                ),
+                            ),
+                        ],
+                        spacing=SPACE_XS,
+                        expand=True,
+                    ),
+                    primary_button(
+                        "Request match",
+                        icon=ft.Icons.SEND,
+                        on_click=on_request,
+                        height=40,
+                    ),
+                ],
+                spacing=SPACE_MD,
+                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+            )
+        )
+
+    def _clear(e):
+        skill_input.value = ""
+        results_container.controls = [_placeholder()]
+        page.update()
+
+    def show_results(e):
+        skill_name = skill_input.value.strip() if skill_input.value else ""
+        if not skill_name:
+            snack = get_snackbar_style("Please enter a skill name", BLUE_600)
+            page.show_dialog(snack)
+            page.update()
+            return
+
+        # Blocked peers come from open reports in the database, not input.
+        suggestions = matching_vm.find_peers(
+            learner_id=learner_id,
+            skill_name=skill_name,
+        )
+
+        if suggestions:
+            results_container.controls = [
+                _peer_card(suggestion, index, skill_name)
+                for index, suggestion in enumerate(suggestions)
+            ]
+        else:
+            results_container.controls = [
+                card(
+                    empty_state(
+                        ft.Icons.SEARCH_OFF,
+                        "No eligible peers found",
+                        "Try a different skill or check if peers have "
+                        "scores of 80+ in this skill.",
+                    ),
+                    padding=SPACE_XL,
+                )
+            ]
+        page.update()
+
+    def _quick_chip(skill):
+        def _pick(e, s=skill):
+            skill_input.value = s
+            page.update()
+
+        return ft.Container(
+            content=chip(skill, bg=BLUE_50, fg=BLUE_600),
+            on_click=_pick,
+            ink=True,
+            border_radius=RADIUS_FULL,
+        )
+
+    # Search panel
+    search_panel = card(
+        ft.Column(
+            controls=[
+                ft.Row(
+                    controls=[
+                        ft.Container(content=skill_input, expand=True),
+                        primary_button(
+                            "Find Peers",
+                            icon=ft.Icons.SEARCH,
+                            on_click=show_results,
+                            height=48,
+                        ),
+                    ],
+                    spacing=SPACE_MD,
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                ),
+                ft.Row(
+                    controls=[
+                        mono(
+                            "QUICK SKILLS",
+                            size=10,
+                            color=TEXT_TERTIARY,
+                            weight=WEIGHT_BOLD,
+                        ),
+                        *[_quick_chip(skill) for skill in QUICK_SKILLS],
+                        ft.Container(expand=True),
+                        secondary_button(
+                            "Clear",
+                            icon=ft.Icons.CLEAR,
+                            on_click=_clear,
+                            height=40,
+                        ),
+                    ],
+                    spacing=SPACE_SM,
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                ),
+            ],
+            spacing=SPACE_MD,
+        )
+    )
+
+    # Tips strip
+    tips_section = card(
+        ft.Column(
+            controls=[
+                ft.Row(
+                    controls=[
+                        icon_box(
+                            ft.Icons.LIGHTBULB,
+                            BLUE_50,
+                            BLUE_800,
+                            size=36,
+                            icon_size=18,
+                        ),
+                        text_title_large("Tips for better matches"),
+                    ],
+                    spacing=SPACE_MD,
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                ),
+                *[mono(tip, size=11, color=TEXT_TERTIARY) for tip in TIPS],
+            ],
+            spacing=SPACE_SM,
+        )
+    )
+
+    content = ft.Column(
+        controls=[
+            page_header(
+                "Find your pair",
+                subtitle=(
+                    "Search for peers who can help you learn a new skill. "
+                    "Peers must have a score of 80+ in the skill to be "
+                    "eligible."
+                ),
+                eyebrow_text="// matching",
+            ),
+            ft.Container(height=SPACE_XL),
+            search_panel,
+            ft.Container(height=SPACE_LG),
+            results_container,
+            ft.Container(height=SPACE_XL),
+            tips_section,
+        ],
+        spacing=SPACE_XS,
+        scroll=ft.ScrollMode.AUTO,
+        expand=True,
+    )
+
+    return page_layout(content, padding=SPACE_XL)

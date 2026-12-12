@@ -5,9 +5,26 @@ import sys
 import flet as ft
 
 # Flet packages this root entry point separately from the application modules.
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "src"))
+sys.path.insert(
+    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "src")
+)
 
-from app_info import APP_NAME
+from app_info import APP_NAME, APP_VERSION
+from data.db import connect, create_schema
+from data.demo_seed import seed_if_empty
+from utils.design_system import (
+    BLUE_50,
+    BLUE_400,
+    BLUE_600,
+    BLUE_800,
+    CANVAS,
+    avatar,
+    deep_gradient,
+    divider,
+    hard_shadow,
+    logo_mark,
+    mono,
+)
 from utils.logging_setup import setup_logging
 from views.about import about_view
 from views.assessments import assessments_view
@@ -18,7 +35,25 @@ from views.matching import matching_view
 from views.skills import skills_view
 from views.summary import summary_view
 
-from data.db import connect, create_schema
+NAV_ITEMS = [
+    (ft.Icons.DASHBOARD, "Dashboard", "dashboard"),
+    (ft.Icons.SCHOOL, "Find Peers", "find-peers"),
+    (ft.Icons.HANDSHAKE, "My Matches", "my-matches"),
+    (ft.Icons.ASSESSMENT, "Assessments", "assessments"),
+    (ft.Icons.LIST, "Skills", "skills"),
+    (ft.Icons.BAR_CHART, "Summary", "summary"),
+    (ft.Icons.INFO, "About", "about"),
+]
+
+VIEWS = [
+    home_view,
+    matching_view,
+    matches_view,
+    assessments_view,
+    skills_view,
+    summary_view,
+    about_view,
+]
 
 
 def main(page: ft.Page):
@@ -28,111 +63,359 @@ def main(page: ft.Page):
     try:
         conn = connect()
         create_schema(conn)
-        tables = [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()]
+        tables = [
+            r[0]
+            for r in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            ).fetchall()
+        ]
         conn.close()
         logger.info("Database schema ready. Tables: %s", tables)
+        # First run (incl. packaged APK/desktop builds): load demo accounts
+        # so the app is explorable immediately. No-op once users exist.
+        if seed_if_empty():
+            logger.info("Demo accounts seeded (first run).")
     except (sqlite3.Error, OSError) as exc:
         logger.error("Schema setup failed: %s", exc)
+
     page.title = APP_NAME
     page.theme_mode = ft.ThemeMode.LIGHT
     page.padding = 0
+    page.bgcolor = CANVAS
+    page.theme = ft.Theme(
+        color_scheme_seed=BLUE_600,
+        scaffold_bgcolor=CANVAS,
+        navigation_bar_theme=ft.NavigationBarTheme(
+            bgcolor=BLUE_800,
+            indicator_color=BLUE_50,
+            label_text_style=ft.TextStyle(
+                color="#FFFFFF", size=11, weight=ft.FontWeight.W_600
+            ),
+        ),
+    )
+
+    def current_user():
+        data = page.data if isinstance(page.data, dict) else {}
+        user = data.get("user", {}) if data else {}
+        return user if isinstance(user, dict) else {}
+
+    # switch_view lives in build_main_app; the sidebar (defined here)
+    # reaches it through this holder once the shell is built.
+    nav_handler = {"fn": None}
+
+    def build_sidebar(selected: int, width: int):
+        user = current_user()
+        name = user.get("display_name") or "Guest"
+        email = user.get("email") or "not signed in"
+
+        nav_controls = []
+        for i, (icon, label, _slug) in enumerate(NAV_ITEMS):
+            is_selected = i == selected
+            nav_controls.append(
+                ft.Container(
+                    content=ft.Row(
+                        controls=[
+                            ft.Icon(
+                                icon,
+                                size=20,
+                                color=BLUE_400
+                                if is_selected
+                                else "#A3B7CA",
+                            ),
+                            ft.Text(
+                                label,
+                                size=13,
+                                weight=ft.FontWeight.W_600,
+                                color="#FFFFFF"
+                                if is_selected
+                                else "#D1DBE4",
+                                expand=True,
+                            ),
+                            mono(
+                                f"0{i + 1}",
+                                size=10,
+                                color=BLUE_400
+                                if is_selected
+                                else "#7593AF",
+                            ),
+                        ],
+                        spacing=12,
+                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                    ),
+                    bgcolor="#1FFFFFFF" if is_selected else None,
+                    border=ft.Border(
+                        left=ft.BorderSide(
+                            3, BLUE_400 if is_selected else ft.Colors.TRANSPARENT
+                        )
+                    ),
+                    border_radius=10,
+                    padding=ft.Padding(12, 10, 12, 10),
+                    on_click=lambda e, idx=i: (
+                        nav_handler["fn"](idx)
+                        if nav_handler["fn"] is not None
+                        else None
+                    ),
+                    ink=True,
+                    animate=ft.Animation(
+                        160, ft.AnimationCurve.EASE_OUT
+                    ),
+                )
+            )
+
+        return ft.Column(
+            controls=[
+                ft.Row(
+                    controls=[
+                        logo_mark(46, 16),
+                        ft.Column(
+                            controls=[
+                                ft.Text(
+                                    APP_NAME,
+                                    size=19,
+                                    weight=ft.FontWeight.BOLD,
+                                    color="#FFFFFF",
+                                ),
+                                mono(
+                                    "PAIR · LEARN · SHIP",
+                                    size=9,
+                                    color=BLUE_400,
+                                    weight=ft.FontWeight.BOLD,
+                                ),
+                            ],
+                            spacing=1,
+                        ),
+                    ],
+                    spacing=12,
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                ),
+                ft.Container(height=26),
+                mono("// WORKSPACE", size=10, color="#A3B7CA"),
+                ft.Container(height=10),
+                ft.Column(controls=nav_controls, spacing=4),
+                ft.Container(expand=True),
+                divider(color="#7593AF55"),
+                ft.Container(height=14),
+                ft.Row(
+                    controls=[
+                        avatar(
+                            name,
+                            size=42,
+                            bg=BLUE_50,
+                            fg=BLUE_800,
+                        ),
+                        ft.Column(
+                            controls=[
+                                ft.Text(
+                                    name,
+                                    size=13,
+                                    weight=ft.FontWeight.W_600,
+                                    color="#FFFFFF",
+                                    max_lines=1,
+                                ),
+                                mono(
+                                    email,
+                                    size=10,
+                                    color="#A3B7CA",
+                                    max_lines=1,
+                                    overflow=ft.TextOverflow.ELLIPSIS,
+                                ),
+                            ],
+                            spacing=1,
+                            expand=True,
+                        ),
+                        ft.IconButton(
+                            icon=ft.Icons.LOGOUT,
+                            tooltip="Sign out",
+                            icon_color="#A3B7CA",
+                            on_click=lambda e: logout(),
+                        ),
+                    ],
+                    spacing=12,
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                ),
+                ft.Container(height=14),
+                mono(
+                    f"v{APP_VERSION} · local workspace",
+                    size=10,
+                    color="#7593AF",
+                ),
+            ],
+            spacing=0,
+        )
 
     def build_main_app():
         page.clean()
-        dest = [
-            ft.NavigationRailDestination(icon=ft.Icons.DASHBOARD, label="Dashboard"),
-            ft.NavigationRailDestination(icon=ft.Icons.SCHOOL, label="Find Peers"),
-            ft.NavigationRailDestination(icon=ft.Icons.HANDSHAKE, label="My Matches"),
-            ft.NavigationRailDestination(icon=ft.Icons.ASSESSMENT, label="Skill Assessments"),
-            ft.NavigationRailDestination(icon=ft.Icons.LIST, label="Skills"),
-            ft.NavigationRailDestination(icon=ft.Icons.BAR_CHART, label="Summary"),
-            ft.NavigationRailDestination(icon=ft.Icons.INFO, label="About"),
-        ]
+        content_box = ft.Container(expand=True)
+        breadcrumb = mono(
+            "codepeer / dashboard", size=12, color="#476F95"
+        )
 
-        views = [
-            home_view,
-            matching_view,
-            matches_view,
-            assessments_view,
-            skills_view,
-            summary_view,
-            about_view,
-        ]
-
-        content_box = ft.Container(expand=True, padding=20)
+        def topbar(show_user=True, show_logout=False):
+            controls = [
+                breadcrumb,
+                ft.Container(expand=True),
+                ft.Container(
+                    content=mono(
+                        "LOCAL-FIRST",
+                        size=9,
+                        color=BLUE_800,
+                        weight=ft.FontWeight.BOLD,
+                    ),
+                    bgcolor=BLUE_50,
+                    border_radius=9999,
+                    padding=ft.Padding(10, 4, 10, 4),
+                ),
+            ]
+            if show_user:
+                user = current_user()
+                controls.append(ft.Container(width=12))
+                controls.append(
+                    avatar(
+                        user.get("display_name") or "?",
+                        size=30,
+                        bg=BLUE_50,
+                        fg=BLUE_800,
+                    )
+                )
+            if show_logout:
+                controls.append(ft.Container(width=8))
+                controls.append(
+                    ft.IconButton(
+                        icon=ft.Icons.LOGOUT,
+                        tooltip="Sign out",
+                        icon_color=BLUE_600,
+                        on_click=lambda e: logout(),
+                    )
+                )
+            return ft.Container(
+                content=ft.Row(
+                    controls=controls,
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                ),
+                padding=ft.Padding(24, 12, 24, 12),
+                bgcolor="#FFFFFF",
+                border=ft.Border(
+                    bottom=ft.BorderSide(1, "#A3B7CA59")
+                ),
+            )
 
         def switch_view(index: int):
             try:
-                content_box.content = views[index](page)
+                content_box.content = VIEWS[index](page)
             except (RuntimeError, ValueError, TypeError) as exc:
                 import traceback
+
                 tb = traceback.format_exc()
-                print(tb)
-                content_box.content = ft.Column([
-                    ft.Text("Error loading view:", color=ft.Colors.RED_600, weight=ft.FontWeight.BOLD),
-                    ft.Text(str(exc), color=ft.Colors.RED_600),
-                    ft.Text(tb, size=10, color=ft.Colors.GREY_600),
-                ], scroll=ft.ScrollMode.AUTO)
+                logger.error("View failed to load: %s", exc)
+                content_box.content = ft.Container(
+                    content=ft.Column(
+                        controls=[
+                            mono(
+                                "// error loading view",
+                                size=12,
+                                color="#FF6B57",
+                            ),
+                            ft.Container(height=10),
+                            ft.Text(
+                                str(exc),
+                                size=14,
+                                weight=ft.FontWeight.W_600,
+                                color="#C0452F",
+                            ),
+                            ft.Text(
+                                tb,
+                                size=10,
+                                color="#476F95",
+                                font_family="Consolas, monospace",
+                            ),
+                        ],
+                        scroll=ft.ScrollMode.AUTO,
+                    ),
+                    padding=24,
+                )
+            slug = NAV_ITEMS[index][2]
+            breadcrumb.value = f"codepeer / {slug}"
+            if sidebar_box is not None:
+                sidebar_box.content = build_sidebar(
+                    index, sidebar_box.width or 264
+                )
             page.update()
 
-        is_mobile = page.width is not None and page.width < 600
+        # Views (e.g. dashboard CTAs) navigate through the shell.
+        page.switch_view = switch_view
+        nav_handler["fn"] = switch_view
+
+        is_mobile = page.width is not None and page.width < 700
+        sidebar_box = None
 
         if is_mobile:
             nav = ft.NavigationBar(
                 selected_index=0,
+                bgcolor=BLUE_800,
+                indicator_color=BLUE_50,
                 destinations=[
-                    ft.NavigationBarDestination(icon=ft.Icons.DASHBOARD, label="Home"),
-                    ft.NavigationBarDestination(icon=ft.Icons.SCHOOL, label="Peers"),
-                    ft.NavigationBarDestination(icon=ft.Icons.HANDSHAKE, label="Matches"),
-                    ft.NavigationBarDestination(icon=ft.Icons.ASSESSMENT, label="Assess"),
-                    ft.NavigationBarDestination(icon=ft.Icons.LIST, label="Skills"),
-                    ft.NavigationBarDestination(icon=ft.Icons.BAR_CHART, label="Summary"),
-                    ft.NavigationBarDestination(icon=ft.Icons.INFO, label="About"),
+                    ft.NavigationBarDestination(
+                        icon=ft.Icon(icon, size=22, color="#A3B7CA"),
+                        selected_icon=ft.Icon(
+                            icon, size=22, color=BLUE_800
+                        ),
+                        label=label,
+                    )
+                    for icon, label, _slug in NAV_ITEMS
                 ],
+                on_change=lambda e: switch_view(
+                    e.control.selected_index
+                ),
             )
-
-            def on_nav_change(e):
-                switch_view(e.control.selected_index)
-                page.update()
-
-            nav.on_change = on_nav_change
-            switch_view(0)
-
             page.add(
                 ft.Column(
-                    [content_box, nav],
+                    [topbar(show_user=False, show_logout=True), content_box, nav],
                     expand=True,
+                    spacing=0,
                 )
             )
         else:
-            nav = ft.NavigationRail(
-                selected_index=0,
-                label_type=ft.NavigationRailLabelType.ALL,
-                min_width=100,
-                min_extended_width=320,
-                leading=ft.Text(APP_NAME, weight=ft.FontWeight.BOLD, size=18),
-                group_alignment=-0.9,
-                destinations=dest,
+            sidebar_width = 264 if (page.width or 1200) >= 1100 else 228
+            sidebar_box = ft.Container(
+                content=build_sidebar(0, sidebar_width),
+                width=sidebar_width,
+                gradient=deep_gradient(),
+                padding=ft.Padding(20, 24, 20, 20),
+                shadow=hard_shadow(4, "26"),
             )
-
-            def on_nav_change(e):
-                switch_view(e.control.selected_index)
-                page.update()
-
-            nav.on_change = on_nav_change
-            switch_view(0)
-
             page.add(
                 ft.Row(
-                    [nav, ft.VerticalDivider(width=1), content_box],
+                    [
+                        sidebar_box,
+                        ft.Column(
+                            [topbar(), content_box],
+                            expand=True,
+                            spacing=0,
+                        ),
+                    ],
                     expand=True,
+                    spacing=0,
+                    vertical_alignment=ft.CrossAxisAlignment.STRETCH,
                 )
             )
+        switch_view(0)
         page.update()
 
     def on_auth_success():
         page.clean()
         build_main_app()
+
+    def logout():
+        """Clear the session and return to the sign-in screen."""
+        page.data = {}
+        try:
+            del page.current_user_id
+        except AttributeError:
+            pass
+        nav_handler["fn"] = None
+        page.clean()
+        page.add(auth_view(page, on_auth_success))
+        page.update()
 
     # Initial screen: Auth
     page.add(auth_view(page, on_auth_success))

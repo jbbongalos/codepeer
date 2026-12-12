@@ -16,7 +16,10 @@ rolled back within the same session.
 from dataclasses import dataclass, field
 from typing import Any
 
-from src.data import repository
+try:
+    from src.data import repository
+except ImportError:  # Running with src/ itself on sys.path
+    from data import repository
 
 VALID_STATUSES = ("Requested", "Accepted", "Declined", "Completed")
 

@@ -2,146 +2,255 @@
 
 import flet as ft
 
-from viewmodels import AssessmentViewModel, SkillsViewModel, UsersViewModel
+from utils.design_system import (
+    BLUE_50,
+    BLUE_200,
+    BLUE_400,
+    BLUE_600,
+    BLUE_800,
+    SPACE_LG,
+    SPACE_MD,
+    SPACE_SM,
+    SPACE_XL,
+    SPACE_XS,
+    TEXT_ON_DARK_DIM,
+    TEXT_PRIMARY,
+    TEXT_TERTIARY,
+    WEIGHT_BOLD,
+    WEIGHT_SEMIBOLD,
+    accent_button,
+    avatar,
+    card,
+    create_dropdown,
+    create_text_field,
+    dark_panel,
+    divider,
+    empty_state,
+    get_snackbar_style,
+    icon_box,
+    mono,
+    page_header,
+    page_layout,
+    score_badge,
+    score_bar,
+    section_title,
+    stat_card,
+)
+from viewmodels import AssessmentViewModel, SkillsViewModel
 
 
-def assessments_view(page: ft.Page) -> ft.Column:
-    """Return the Assessments screen."""
+def assessments_view(page: ft.Page) -> ft.Container:
+    """Return the Assessments screen: your scores, recorded by you."""
     assessment_vm = AssessmentViewModel(page)
     skills_vm = SkillsViewModel(page)
-    users_vm = UsersViewModel(page)
+
+    # Assessments are always recorded for the signed-in user.
+    current_user_id = getattr(page, "current_user_id", 1) or 1
+    user_data = page.data.get("user", {}) if isinstance(page.data, dict) else {}
+    current_user = assessment_vm.users.get(
+        current_user_id, user_data if isinstance(user_data, dict) else {}
+    )
+    current_user_name = current_user.get("display_name", "You")
 
     # Search filter
-    search_input = ft.TextField(
+    search_input = create_text_field(
         label="Search by skill name",
+        hint_text="Type to filter...",
         width=400,
+        prefix_icon=ft.Icons.SEARCH,
     )
 
-    # Form to add new assessment
-    user_dropdown = ft.Dropdown(
-        label="User",
-        hint_text="Select a user",
-        width=300,
-        options=[],
-    )
-
-    skill_dropdown = ft.Dropdown(
+    # Form to add a new assessment for the current user
+    skill_dropdown = create_dropdown(
         label="Skill",
         hint_text="Select a skill",
         width=300,
         options=[],
     )
 
-    score_input = ft.TextField(
+    score_input = create_text_field(
         label="Score (0-100)",
-        value="",
-        width=300,
+        hint_text="Enter score",
+        width=180,
+        prefix_icon=ft.Icons.GRADE,
         keyboard_type=ft.KeyboardType.NUMBER,
     )
 
-    # Statistics section
-    stats_column = ft.Column(
-        controls=[],
-        spacing=12,
+    # Score slider + big mono readout, kept in sync with the score field.
+    score_readout = mono("0", size=32, color="#FFFFFF", weight=WEIGHT_BOLD)
+    score_slider = ft.Slider(
+        min=0, max=100, divisions=100, value=0, expand=True,
+        active_color=BLUE_400,
+        inactive_color="#7593AF55",
+        thumb_color="#FFFFFF",
     )
 
-    # Assessment table
-    assessment_table = ft.DataTable(
-        columns=[
-            ft.DataColumn(ft.Text("User")),
-            ft.DataColumn(ft.Text("Skill")),
-            ft.DataColumn(ft.Text("Score")),
-            ft.DataColumn(ft.Text("Taken At")),
-        ],
-        rows=[],
-    )
+    # Statistics + history containers, rebuilt by the refresh helpers.
+    stats_column = ft.Column(controls=[], spacing=SPACE_MD)
+    history_column = ft.Column(controls=[], spacing=SPACE_SM)
 
-    def _update_stats(page, assessment_vm, stats_column):
-        """Update statistics cards."""
-        stats_column.controls = []
+    def _my_assessments(assessment_vm):
+        return [
+            a
+            for a in assessment_vm.assessments.values()
+            if a.get("user_id") == current_user_id
+        ]
 
-        all_assessments = assessment_vm.assessments
-        total_assessments = len(all_assessments)
+    def _update_stats(page, assessment_vm, stats_container):
+        """Update statistics cards for the current user only."""
+        stats_container.controls = []
 
-        if all_assessments:
-            avg_score = sum(a["score"] for a in all_assessments.values()) / total_assessments
+        my_assessments = _my_assessments(assessment_vm)
+        total_assessments = len(my_assessments)
+
+        if my_assessments:
+            avg_score = sum(a["score"] for a in my_assessments) / total_assessments
         else:
             avg_score = 0
 
-        users_with_assessments = len({a["user_id"] for a in all_assessments.values()})
+        skills_assessed = len({a["skill_name"] for a in my_assessments})
 
         skill_counts = {}
-        for a in all_assessments.values():
+        for a in my_assessments:
             skill = a["skill_name"]
             skill_counts[skill] = skill_counts.get(skill, 0) + 1
-        most_common_skill = max(skill_counts, key=skill_counts.get) if skill_counts else "None"
+        most_common_skill = (
+            max(skill_counts, key=skill_counts.get) if skill_counts else "None"
+        )
 
         stats = [
-            ("Total Assessments", str(total_assessments)),
-            ("Average Score", f"{avg_score:.1f}"),
-            ("Users with Assessments", str(users_with_assessments)),
-            ("Most Common Skill", most_common_skill),
+            ("Your Assessments", str(total_assessments), ft.Icons.ASSIGNMENT,
+             BLUE_50, BLUE_800, "scores you recorded"),
+            ("Your Average", f"{avg_score:.1f}", ft.Icons.TRENDING_UP,
+             BLUE_50, BLUE_600, "across your skills"),
+            ("Skills Assessed", str(skills_assessed), ft.Icons.PSYCHOLOGY,
+             BLUE_200, BLUE_800, "distinct skills"),
+            ("Top Skill", most_common_skill, ft.Icons.STAR,
+             BLUE_50, BLUE_400, "your most assessed"),
         ]
 
-        for label, value in stats:
-            stats_column.controls.append(
+        stat_cards = []
+        for label, value, icon, bg_color, icon_color, caption in stats:
+            stat_cards.append(
+                stat_card(
+                    label, value, icon, bg_color, icon_color,
+                    caption=caption, col={"xs": 12, "sm": 6, "md": 3},
+                )
+            )
+
+        stats_container.controls = [
+            ft.ResponsiveRow(
+                controls=stat_cards,
+                spacing=SPACE_MD,
+                run_spacing=SPACE_MD,
+            )
+        ]
+
+        page.update()
+
+    def _refresh_history(page, assessment_vm, history_list, search_filter=""):
+        """Refresh YOUR assessment history, filtered by skill name."""
+        filtered = []
+        for assessment in _my_assessments(assessment_vm):
+            skill_name = assessment["skill_name"]
+            if search_filter and search_filter.lower() not in skill_name.lower():
+                continue
+            filtered.append(assessment)
+
+        if not filtered:
+            history_list.controls = [
+                empty_state(
+                    ft.Icons.ASSIGNMENT_OUTLINED,
+                    "No assessments found",
+                    "Try a different search or record a new score above.",
+                )
+            ]
+            page.update()
+            return
+
+        rows = []
+        for index, assessment in enumerate(filtered):
+            rows.append(
                 ft.Row(
                     controls=[
-                        ft.Container(content=ft.Text(label, size=14, width=200), expand=True),
-                        ft.Container(content=ft.Text(value, size=14, weight=ft.FontWeight.BOLD), expand=True),
+                        icon_box(ft.Icons.PSYCHOLOGY, BLUE_50, BLUE_800, size=40),
+                        ft.Column(
+                            controls=[
+                                ft.Text(
+                                    assessment["skill_name"],
+                                    size=14,
+                                    weight=WEIGHT_SEMIBOLD,
+                                    color=TEXT_PRIMARY,
+                                ),
+                                mono(
+                                    str(assessment.get("taken_at", "N/A")),
+                                    size=11,
+                                    color=TEXT_TERTIARY,
+                                ),
+                            ],
+                            spacing=SPACE_XS,
+                            expand=True,
+                        ),
+                        score_bar(assessment["score"], height=8),
+                        score_badge(assessment["score"]),
                     ],
-                    alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                    spacing=SPACE_MD,
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
                 )
             )
+            if index < len(filtered) - 1:
+                rows.append(divider())
 
+        history_list.controls = rows
         page.update()
 
-    def _refresh_assessment_table(page, assessment_vm, table):
-        """Refresh the assessment data table."""
-        all_assessments = assessment_vm.assessments
-        table.rows = []
-        for assessment in all_assessments.values():
-            user = assessment_vm.users.get(assessment["user_id"], {})
-            table.rows.append(
-                ft.DataRow(
-                    cells=[
-                        ft.DataCell(ft.Text(user.get("display_name", "Unknown"))),
-                        ft.DataCell(ft.Text(assessment["skill_name"])),
-                        ft.DataCell(ft.Text(str(assessment["score"]))),
-                        ft.DataCell(ft.Text(assessment.get("taken_at", "N/A"))),
-                    ],
-                )
-            )
-        page.update()
-
-    def _refresh_data(page, assessment_vm, skills_vm, users_vm, user_dropdown, skill_dropdown):
+    def _refresh_data(page, assessment_vm, skills_vm, skill_dropdown, search_filter=""):
         """Refresh all data in the assessments view."""
-        all_users = list(assessment_vm.users.values())
-        user_dropdown.options = [
-            ft.dropdown.Option(key=f"u_{u['id']}", text=f"{u['display_name']} ({u['email']})")
-            for u in all_users
-        ]
-
         all_skills = list(skills_vm.skills.keys())
         skill_dropdown.options = [
             ft.dropdown.Option(key=s, text=s) for s in all_skills
         ]
 
         _update_stats(page, assessment_vm, stats_column)
-        _refresh_assessment_table(page, assessment_vm, assessment_table)
+        _refresh_history(page, assessment_vm, history_column, search_filter)
         page.update()
 
-    def on_add_assessment(e):
-        user_id = user_dropdown.value
-        skill_name = skill_dropdown.value
-        score_text = score_input.value.strip()
+    def on_search_change(e):
+        _refresh_data(
+            page, assessment_vm, skills_vm, skill_dropdown, e.control.value or ""
+        )
 
-        if not user_id or not skill_name or not score_text:
-            page.snack_bar = ft.SnackBar(
-                content=ft.Text("Please fill in all fields"),
-                action="OK",
-            )
-            page.snack_bar.open = True
+    search_input.on_change = on_search_change
+
+    def _on_slider_change(e):
+        value = int(e.control.value or 0)
+        score_input.value = str(value)
+        score_readout.value = str(value)
+        page.update()
+
+    def _on_score_change(e):
+        raw = (score_input.value or "").strip()
+        try:
+            value = int(raw)
+        except ValueError:
+            score_readout.value = raw or "0"
+            page.update()
+            return
+        clamped = max(0, min(100, value))
+        score_slider.value = clamped
+        score_readout.value = str(clamped)
+        page.update()
+
+    score_slider.on_change = _on_slider_change
+    score_input.on_change = _on_score_change
+
+    def on_add_assessment(e):
+        skill_name = skill_dropdown.value
+        score_text = (score_input.value or "").strip()
+
+        if not skill_name or not score_text:
+            snack = get_snackbar_style("Please select a skill and enter a score")
+            page.show_dialog(snack)
             page.update()
             return
 
@@ -150,83 +259,162 @@ def assessments_view(page: ft.Page) -> ft.Column:
             if score < 0 or score > 100:
                 raise ValueError("Score must be between 0 and 100")
         except ValueError:
-            page.snack_bar = ft.SnackBar(
-                content=ft.Text("Score must be a number between 0 and 100"),
-                action="OK",
-            )
-            page.snack_bar.open = True
+            snack = get_snackbar_style("Score must be a number between 0 and 100")
+            page.show_dialog(snack)
             page.update()
             return
 
         result = assessment_vm.create_assessment(
-            int(user_id.split("_")[1]) if "_" in user_id else int(user_id),
+            current_user_id,
             skill_name,
             score,
         )
 
         if result >= 0:
-            page.snack_bar = ft.SnackBar(
-                content=ft.Text(f"New assessment saved for {skill_name}: {score}"),
-                action="OK",
-            )
-            page.snack_bar.open = True
+            snack = get_snackbar_style(f"Assessment saved for {skill_name}: {score}")
+            page.show_dialog(snack)
             score_input.value = ""
-            _refresh_data(page, assessment_vm, skills_vm, users_vm, user_dropdown, skill_dropdown)
+            score_slider.value = 0
+            score_readout.value = "0"
+            _refresh_data(page, assessment_vm, skills_vm, skill_dropdown)
             page.update()
         else:
-            page.snack_bar = ft.SnackBar(
-                content=ft.Text("Error: Could not save assessment"),
-                action="OK",
-            )
-            page.snack_bar.open = True
+            snack = get_snackbar_style("Error: Could not save assessment")
+            page.show_dialog(snack)
             page.update()
 
-    add_assessment_btn = ft.ElevatedButton("Add Assessment", on_click=on_add_assessment, width=200)
+    add_assessment_btn = accent_button(
+        "Save assessment",
+        icon=ft.Icons.SAVE,
+        on_click=on_add_assessment,
+        width=220,
+        height=50,
+    )
 
     # Initial data load
-    _refresh_data(page, assessment_vm, skills_vm, users_vm, user_dropdown, skill_dropdown)
+    _refresh_data(page, assessment_vm, skills_vm, skill_dropdown)
 
-    return ft.Column(
-        controls=[
-            ft.Text("Skill Assessments", size=24, weight=ft.FontWeight.BOLD),
-            ft.Divider(height=24),
-            # Search and form
-            ft.Row(
-                controls=[
-                    search_input,
-                    user_dropdown,
-                    skill_dropdown,
-                    score_input,
-                    add_assessment_btn,
-                ],
-                spacing=12,
-                wrap=True,
-            ),
-            ft.Divider(height=24),
-            # Statistics
-            ft.Text("Statistics", size=20, weight=ft.FontWeight.BOLD),
-            ft.Container(
-                content=stats_column,
-                bgcolor=ft.Colors.GREY_50,
-                border_radius=8,
-                padding=16,
-                expand=True,
-            ),
-            ft.Divider(height=24),
-            # Assessment table
-            ft.Text("Assessment History", size=20, weight=ft.FontWeight.BOLD),
-            ft.Container(
-                content=ft.Column(
-                    controls=[assessment_table],
-                    scroll=ft.ScrollMode.AUTO,
-                    expand=True,
+    # Form panel — deep ink, with the slider + readout under the fields.
+    form_panel = dark_panel(
+        ft.Column(
+            controls=[
+                section_title(
+                    "01",
+                    "Record a score",
+                    "Score yourself honestly — your gaps drive peer matching.",
+                    dark=True,
                 ),
-                bgcolor=ft.Colors.GREY_50,
-                border_radius=8,
-                padding=16,
-                expand=True,
-            ),
-        ],
-        expand=True,
-        scroll=ft.ScrollMode.AUTO,
+                ft.Container(height=SPACE_MD),
+                ft.Row(
+                    controls=[
+                        avatar(current_user_name, size=36),
+                        ft.Column(
+                            controls=[
+                                mono(
+                                    "RECORDING FOR",
+                                    size=10,
+                                    color=TEXT_ON_DARK_DIM,
+                                    weight=WEIGHT_BOLD,
+                                ),
+                                ft.Text(
+                                    current_user_name,
+                                    size=14,
+                                    weight=WEIGHT_SEMIBOLD,
+                                    color="#FFFFFF",
+                                ),
+                            ],
+                            spacing=2,
+                        ),
+                    ],
+                    spacing=SPACE_MD,
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                ),
+                ft.Container(height=SPACE_LG),
+                ft.ResponsiveRow(
+                    controls=[
+                        ft.Container(content=skill_dropdown, col={"xs": 12, "md": 6}),
+                        ft.Container(content=score_input, col={"xs": 12, "md": 6}),
+                    ],
+                    spacing=SPACE_MD,
+                    run_spacing=SPACE_MD,
+                ),
+                ft.Container(height=SPACE_MD),
+                ft.Column(
+                    controls=[
+                        ft.Row(
+                            controls=[
+                                mono(
+                                    "SCORE SLIDER",
+                                    size=11,
+                                    color=TEXT_ON_DARK_DIM,
+                                    weight=WEIGHT_BOLD,
+                                ),
+                                ft.Container(expand=True),
+                                score_readout,
+                                mono("/100", size=12, color=TEXT_ON_DARK_DIM),
+                            ],
+                            spacing=SPACE_SM,
+                            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                        ),
+                        score_slider,
+                    ],
+                    spacing=SPACE_XS,
+                ),
+                ft.Container(height=SPACE_MD),
+                ft.Row(
+                    controls=[ft.Container(expand=True), add_assessment_btn],
+                ),
+            ],
+            spacing=SPACE_XS,
+        )
     )
+
+    # Overview: search field over the live stat cards.
+    overview_section = ft.Column(
+        controls=[
+            section_title(
+                "02",
+                "Your overview",
+                "Your totals across every skill you have assessed.",
+            ),
+            ft.Row(
+                controls=[ft.Container(content=search_input, expand=True)],
+            ),
+            stats_column,
+        ],
+        spacing=SPACE_MD,
+    )
+
+    # History: custom rows inside a paper card.
+    history_card = card(
+        ft.Column(
+            controls=[
+                section_title(
+                    "03",
+                    "Your assessment history",
+                    "Every score you have recorded, newest first.",
+                ),
+                divider(),
+                history_column,
+            ],
+            spacing=SPACE_MD,
+        )
+    )
+
+    content = ft.Column(
+        controls=[
+            page_header(
+                "Skill Assessments",
+                subtitle="Record and review your own scores — they drive your matches.",
+                eyebrow_text="// assessments",
+            ),
+            form_panel,
+            overview_section,
+            history_card,
+        ],
+        spacing=SPACE_XL,
+        scroll=ft.ScrollMode.AUTO,
+        expand=True,
+    )
+
+    return page_layout(content, padding=SPACE_XL)

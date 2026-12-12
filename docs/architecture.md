@@ -4,7 +4,7 @@
 
 | ID | Quality attribute | Scenario | Measurable response | Tactic |
 |----|-------------------|----------|---------------------|--------|
-| QA-01 | Usability | User on a 360 px phone opens the app | All controls visible, no overlap, within 2 s | Responsive layout (NavigationBar vs NavigationRail) |
+| QA-01 | Usability | User on a 360 px phone opens the app | All controls visible, no overlap, within 2 s | Responsive layout (custom sidebar vs bottom NavigationBar under 700 px) |
 | QA-02 | Performance | User saves an assessment | UI does not freeze; feedback < 200 ms | Async-friendly handlers, indexed SQLite |
 | QA-03 | Security | Attacker submits SQL in a field | Query parameterized, no data leak | ? placeholders, never f-strings |
 | QA-04 | Reliability | DB file missing on first run | Schema created, app starts | create_schema on connect |
@@ -110,7 +110,8 @@ ViewModels never import Flet; repositories are the only SQL callers.
 - `MatchService.change_status(match_id, new_status, actor_id)` raises
   `InvalidTransition` or `SeparationOfDutiesError`.
 - `repository.update_match_status(conn, match_id, status)` returns bool.
-- `ViewModels` never import Flet; `Views` never run SQL.
+- `ViewModels` never import Flet. `Views` should not run SQL directly
+  (known exceptions are catalogued in §8 as technical debt).
 
 ## 7. Security-by-design controls
 
@@ -122,4 +123,16 @@ ViewModels never import Flet; repositories are the only SQL callers.
 
 ## 8. check_layers.py output
 
-(To be generated before submission; layering verified by import checks.)
+Run `python check_layers.py` (non-blocking; exits 0 either way).
+Current result: **known violations (technical debt)** — four views import
+`data.db` / `data.repository` directly instead of going through ViewModels:
+
+- `src/views/auth_view.py` (sign-in queries, account creation)
+- `src/views/matches.py` (match list, status updates, details)
+- `src/views/skills.py` (add-user / add-skill dialogs)
+- `src/views/summary.py` (match counts)
+
+All other layer rules pass: ViewModels import no Flet; Services import no
+views. Recommendation: move the remaining direct repository calls behind
+ViewModels (as already done for matching requests, which now flow
+View -> MatchingViewModel -> MatchService -> Repository).

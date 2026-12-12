@@ -119,3 +119,16 @@ def test_request_match_saves_match():
     matches = list_matches(conn, ana)
     assert len(matches) == 1
     assert matches[0]["status"] == "Requested"
+
+
+def test_list_matches_includes_skill_name():
+    conn = make_conn()
+    ana = add_user(conn, "Ana", "ana@example.com", hash_password("password123"))
+    ben = add_user(conn, "Ben", "ben@example.com", hash_password("password123"))
+    skill_id = add_skill(conn, "Python loops")
+
+    from src.data.repository import add_match, list_matches
+
+    add_match(conn, ana, ben, skill_id)
+    matches = list_matches(conn, ana)
+    assert matches[0]["skill_name"] == "Python loops"
