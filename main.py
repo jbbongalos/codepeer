@@ -302,11 +302,10 @@ def main(page: ft.Page):
         def switch_view(index: int):
             try:
                 content_box.content = VIEWS[index](page)
-            except (RuntimeError, ValueError, TypeError) as exc:
-                import traceback
-
-                tb = traceback.format_exc()
-                logger.error("View failed to load: %s", exc)
+            except (RuntimeError, ValueError, TypeError):
+                # Full detail goes to the log file only (R8/S8: the user
+                # never sees a traceback or internal error text).
+                logger.exception("View failed to load")
                 content_box.content = ft.Container(
                     content=ft.Column(
                         controls=[
@@ -317,16 +316,12 @@ def main(page: ft.Page):
                             ),
                             ft.Container(height=10),
                             ft.Text(
-                                str(exc),
+                                "This screen could not be loaded. "
+                                "Please try another screen, or restart "
+                                "the app if the problem continues.",
                                 size=14,
                                 weight=ft.FontWeight.W_600,
                                 color="#C0452F",
-                            ),
-                            ft.Text(
-                                tb,
-                                size=10,
-                                color="#476F95",
-                                font_family="Consolas, monospace",
                             ),
                         ],
                         scroll=ft.ScrollMode.AUTO,
