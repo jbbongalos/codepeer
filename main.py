@@ -61,6 +61,10 @@ def main(page: ft.Page):
     logger.info("CodePeer starting")
     # Ensure the database schema exists before any view runs.
     try:
+        # Initialize key material before connect() creates a fresh database.
+        from security.crypto import load_keys
+
+        load_keys()
         conn = connect()
         create_schema(conn)
         tables = [
@@ -75,7 +79,7 @@ def main(page: ft.Page):
         # Never add demo accounts to a database that contains real users.
         if seed_if_empty():
             logger.info("Demo accounts seeded (first run).")
-    except (sqlite3.Error, OSError) as exc:
+    except (sqlite3.Error, OSError, RuntimeError) as exc:
         logger.error("Schema setup failed: %s", exc)
 
     page.title = APP_NAME
@@ -401,7 +405,22 @@ def main(page: ft.Page):
         build_main_app()
 
     def logout():
-        """Clear the session and return to the sign-in screen."""
+        """Revoke the database session and return to the sign-in screen."""
+        data = page.data if isinstance(page.data, dict) else {}
+        user = data.get("user", {}) if data else {}
+        user_id = user.get("id") if isinstance(user, dict) else None
+        token = user.get("session_token") if isinstance(user, dict) else None
+        if user_id and token:
+            try:
+                conn = connect()
+                try:
+                    from services.auth_service import logout_user
+
+                    logout_user(conn, user_id, token)
+                finally:
+                    conn.close()
+            except (sqlite3.Error, OSError, RuntimeError) as exc:
+                logger.warning("Could not revoke session during logout: %s", exc)
         page.data = {}
         try:
             del page.current_user_id

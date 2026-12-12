@@ -4,14 +4,20 @@ import sqlite3
 
 import flet as ft
 
-try:
-    from auth import hash_password, verify_password
-    from data.db import connect
-    from data.repository import add_user, get_user_by_email
-except ModuleNotFoundError:
-    from src.auth import hash_password, verify_password
+if __package__ == "src.views":
     from src.data.db import connect
-    from src.data.repository import add_user, get_user_by_email
+    from src.data.repository import get_user_by_email
+    from src.security.auth import AuthenticationError
+    from src.services.auth_service import (
+        RegistrationError,
+        login_user,
+        register_user,
+    )
+else:
+    from data.db import connect
+    from data.repository import get_user_by_email
+    from security.auth import AuthenticationError
+    from services.auth_service import RegistrationError, login_user, register_user
 
 from utils.design_system import (
     ANIM_FADE_IN,
@@ -154,34 +160,20 @@ def auth_view(page: ft.Page, on_success: callable) -> ft.Container:
             try:
                 conn = connect()
                 try:
-                    row = conn.execute(
-                        "SELECT id, display_name, password_hash FROM users "
-                        "WHERE email = ?",
-                        (email,),
-                    ).fetchone()
+                    user = login_user(conn, email, password)
                 finally:
                     conn.close()
+            except AuthenticationError as exc:
+                error(str(exc))
+                return
             except (sqlite3.Error, OSError):
                 error("Unable to sign in right now. Please try again.")
                 return
 
-            if row:
-                if not verify_password(password, row["password_hash"]):
-                    error("Incorrect password. Please try again.")
-                    return
-                page.data = {
-                    "authenticated": True,
-                    "user": {
-                        "id": row["id"],
-                        "display_name": row["display_name"],
-                        "email": email,
-                    },
-                }
-                page.current_user_id = row["id"]
-                success(f"Welcome back, {row['display_name']}!")
-                on_success()
-            else:
-                error("Email not found. Please sign up first.")
+            page.data = {"authenticated": True, "user": user}
+            page.current_user_id = user["id"]
+            success(f"Welcome back, {user['display_name']}!")
+            on_success()
 
     def on_sign_up(e):
         name = su_name.value.strip() if su_name.value else ""
@@ -195,9 +187,6 @@ def auth_view(page: ft.Page, on_success: callable) -> ft.Container:
         if not email or "@" not in email or "." not in email.split("@")[-1]:
             error("Please enter a valid email address")
             return
-        if len(password) < 8:
-            error("Password must be at least 8 characters")
-            return
         if password != confirm:
             error("Passwords do not match")
             return
@@ -207,20 +196,18 @@ def auth_view(page: ft.Page, on_success: callable) -> ft.Container:
 
         # bcrypt hashing is the slow part: show progress meanwhile.
         with busy_state(page, su_button, su_busy):
-            password_hash = hash_password(password)
-
             try:
                 conn = connect()
                 try:
-                    existing = conn.execute(
-                        "SELECT id FROM users WHERE email = ?", (email,)
-                    ).fetchone()
-                    if existing:
-                        error("An account with this email already exists")
-                        return
-                    add_user(conn, name, email, password_hash)
+                    register_user(conn, name, email, password)
                 finally:
                     conn.close()
+            except RegistrationError as exc:
+                error(str(exc))
+                return
+            except RuntimeError:
+                error("Unable to initialize account protection. Please try again.")
+                return
             except sqlite3.IntegrityError:
                 error("An account with this email already exists")
                 return

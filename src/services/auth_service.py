@@ -1,0 +1,98 @@
+"""Application services for account registration and session lifecycle."""
+
+import secrets
+
+if __package__ == "src.services":
+    from src.auth import hash_password
+    from src.data import repository
+    from src.security import audit, crypto
+    from src.security.auth import authenticate, validate_password
+else:  # Running with src/ itself on sys.path
+    from auth import hash_password
+    from data import repository
+    from security import audit, crypto
+    from security.auth import authenticate, validate_password
+
+
+class RegistrationError(ValueError):
+    """Raised when registration input is invalid or the address is used."""
+
+
+def login_user(conn, email: str, password: str) -> dict:
+    """Authenticate a user and create an expiring database-backed session."""
+    return authenticate(conn, email, password)
+
+
+def register_account(conn, display_name: str, email: str, password: str) -> dict:
+    """Register a student, or bootstrap the first account as administrator.
+
+    Password rules and field encryption are enforced here so callers cannot
+    bypass them. The first account receives the administrator role; later
+    public registrations receive the least-privileged student role.
+    """
+    name = (display_name or "").strip()
+    address = (email or "").strip().lower()
+    if not name:
+        raise RegistrationError("Please enter your display name.")
+    if "@" not in address or "." not in address.rsplit("@", 1)[-1]:
+        raise RegistrationError("Please enter a valid email address.")
+    password_problems = validate_password(password or "")
+    if password_problems:
+        raise RegistrationError(password_problems[0])
+    if repository.get_user_by_email(conn, address):
+        raise RegistrationError("An account with this email already exists.")
+
+    # Load/generate keys before making the account row. Missing keys over an
+    # existing database fail closed instead of storing partially protected data.
+    keys = crypto.load_keys()
+    encrypted_email = crypto.encrypt_field(
+        crypto.get_fernet(keys), address
+    )
+    role = "admin" if repository.count_users(conn) == 0 else "student"
+    user_id = repository.add_user(
+        conn,
+        name,
+        address,
+        hash_password(password),
+        role=role,
+        email_encrypted=encrypted_email,
+    )
+    audit.log_event(
+        conn,
+        user_id,
+        "user_registered",
+        "user",
+        {"user_id": user_id, "role": role},
+    )
+    return {
+        "id": user_id,
+        "display_name": name,
+        "email": address,
+        "role": role,
+        "active": True,
+    }
+
+
+def register_user(conn, display_name: str, email: str, password: str) -> dict:
+    """Public service name for self-service account registration."""
+    return register_account(conn, display_name, email, password)
+
+
+def logout_account(conn, user_id: int, session_token: str | None) -> bool:
+    """Revoke the caller's current database session and audit the event."""
+    if not session_token:
+        return False
+    current = repository.get_session_credentials(conn, user_id)
+    if not current or not current["session_token"]:
+        return False
+    if not secrets.compare_digest(current["session_token"], session_token):
+        return False
+    if not repository.revoke_session(conn, user_id, session_token):
+        return False
+    audit.log_event(conn, user_id, "logout", "auth", {"user_id": user_id})
+    return True
+
+
+def logout_user(conn, user_id: int, session_token: str | None) -> bool:
+    """Public service name for revoking the current user's session."""
+    return logout_account(conn, user_id, session_token)
