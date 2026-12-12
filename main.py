@@ -12,6 +12,7 @@ sys.path.insert(
 from app_info import APP_NAME, APP_VERSION
 from data.db import connect, create_schema
 from data.demo_seed import seed_if_empty
+from security.auth import get_session_user
 from utils.design_system import (
     BLUE_50,
     BLUE_400,
@@ -99,6 +100,25 @@ def main(page: ft.Page):
         user = data.get("user", {}) if data else {}
         return user if isinstance(user, dict) else {}
 
+    def session_still_valid() -> bool:
+        """Re-read the session user from the DB (IAS S3).
+
+        A deactivated account, an expired session, or a cleared token
+        fails closed here, so every view switch re-checks access.
+        """
+        user = current_user()
+        user_id = user.get("id") or getattr(page, "current_user_id", None)
+        token = user.get("session_token")
+        if not user_id or not token:
+            return False
+        conn = connect()
+        try:
+            return get_session_user(conn, user_id, token) is not None
+        except (sqlite3.Error, OSError):
+            return False
+        finally:
+            conn.close()
+
     # switch_view lives in build_main_app; the sidebar (defined here)
     # reaches it through this holder once the shell is built.
     nav_handler = {"fn": None}
@@ -107,6 +127,7 @@ def main(page: ft.Page):
         user = current_user()
         name = user.get("display_name") or "Guest"
         email = user.get("email") or "not signed in"
+        role = (user.get("role") or "student").upper()
 
         nav_controls = []
         for i, (icon, label, _slug) in enumerate(NAV_ITEMS):
@@ -219,6 +240,12 @@ def main(page: ft.Page):
                                     max_lines=1,
                                     overflow=ft.TextOverflow.ELLIPSIS,
                                 ),
+                                mono(
+                                    role,
+                                    size=9,
+                                    color="#7593AF",
+                                    max_lines=1,
+                                ),
                             ],
                             spacing=1,
                             expand=True,
@@ -300,6 +327,9 @@ def main(page: ft.Page):
             )
 
         def switch_view(index: int):
+            if not session_still_valid():
+                logout()
+                return
             try:
                 content_box.content = VIEWS[index](page)
             except (RuntimeError, ValueError, TypeError):
