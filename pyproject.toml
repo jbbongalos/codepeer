@@ -10,3 +10,6 @@ dependencies = [
 
 [tool.ruff]
 line-length = 88
+
+[tool.flet.flutter.pubspec.dependency_overrides]
+jni = "^1.2.1"

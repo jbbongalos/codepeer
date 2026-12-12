@@ -85,6 +85,8 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Build ${{ matrix.platform }} package
+        env:
+          PYTHONIOENCODING: utf-8
         run: >
           flet build ${{ matrix.target }}
           --build-version "${{ steps.version.outputs.version }}"
