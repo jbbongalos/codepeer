@@ -28,15 +28,17 @@ undo of the last status change, plus real-time progress tracking.
 Demo tip: to see a suggestion you need a *second* account that scored 80+ in
 the skill you search for. Instead of registering accounts by hand, use the
 seeded demo dataset: it is created automatically on first run (empty
-database — including in packaged builds), and can be re-seeded or removed
-any time with `python seed_demo.py` (`--reset` deletes demo data):
+database) and can be re-seeded or removed any time with `python seed_demo.py`
+(`--reset` deletes demo data). All demo accounts use this password:
+`CodePeer-Demo-2026!`. Running `python seed_demo.py` prompts for a password
+and updates the demo accounts to use it:
 
 | Email | Password | Notable scores |
 |---|---|---|
-| demo.alice@codepeer.dev | demo1234 | Python 45, JavaScript 38 (gaps); SQL 88, Git 92 |
-| demo.bob@codepeer.dev | demo1234 | Python 95, JavaScript 90 |
-| demo.carol@codepeer.dev | demo1234 | Python 85, SQL 93 |
-| demo.dan@codepeer.dev | demo1234 | JavaScript 96, Git 88 |
+| demo.alice@codepeer.dev | `CodePeer-Demo-2026!` | Python 45, JavaScript 38 (gaps); SQL 88, Git 92 |
+| demo.bob@codepeer.dev | `CodePeer-Demo-2026!` | Python 95, JavaScript 90 |
+| demo.carol@codepeer.dev | `CodePeer-Demo-2026!` | Python 85, SQL 93 |
+| demo.dan@codepeer.dev | `CodePeer-Demo-2026!` | JavaScript 96, Git 88 |
 
 Sign in as Alice, then Find Peers -> Python suggests Bob and Carol. Seeding
 is idempotent and synthetic only. Assessments are always recorded for the
