@@ -12,6 +12,7 @@ sys.path.insert(
 from app_info import APP_NAME, APP_VERSION
 from data.db import connect, create_schema
 from security.auth import get_session_user
+from utils import design_system as _ds
 from utils.design_system import (
     BLUE_50,
     BLUE_400,
@@ -21,6 +22,7 @@ from utils.design_system import (
     avatar,
     deep_gradient,
     divider,
+    get_snackbar_style,
     hard_shadow,
     logo_mark,
     mono,
@@ -36,6 +38,8 @@ from views.matches import matches_view
 from views.matching import matching_view
 from views.skills import skills_view
 from views.summary import summary_view
+
+DARK_CANVAS = "#0E1E33"
 
 NAV_ITEMS = [
     (ft.Icons.DASHBOARD, "Dashboard", "dashboard"),
@@ -129,9 +133,106 @@ def main(page: ft.Page):
         finally:
             conn.close()
 
+    def apply_theme(dark: bool):
+        """Apply the light/dark page theme."""
+        _ds.set_theme(dark)
+        page.theme_mode = ft.ThemeMode.DARK if dark else ft.ThemeMode.LIGHT
+        bg = DARK_CANVAS if dark else CANVAS
+        page.bgcolor = bg
+        page.theme = ft.Theme(
+            color_scheme_seed=BLUE_600,
+            scaffold_bgcolor=bg,
+            navigation_bar_theme=ft.NavigationBarTheme(
+                bgcolor=BLUE_800,
+                indicator_color=BLUE_50,
+                label_text_style=ft.TextStyle(
+                    color="#FFFFFF", size=11, weight=ft.FontWeight.W_600
+                ),
+            ),
+        )
+
+    def apply_saved_theme():
+        """Load and apply the signed-in user's saved theme preference."""
+        user_id = current_user().get("id") or getattr(
+            page, "current_user_id", None
+        )
+        if not user_id:
+            return
+        conn = connect()
+        try:
+            from services.auth_service import get_theme_preference
+
+            apply_theme(get_theme_preference(conn, user_id) == "dark")
+        except (sqlite3.Error, OSError, RuntimeError, ImportError):
+            pass  # keep the default light theme
+        finally:
+            conn.close()
+
     # switch_view lives in build_main_app; the sidebar (defined here)
     # reaches it through this holder once the shell is built.
-    nav_handler = {"fn": None}
+    nav_handler = {"fn": None, "index": 0}
+
+    def toggle_theme():
+        """Flip light/dark, persist the preference, and rebuild the view."""
+        dark = page.theme_mode != ft.ThemeMode.DARK
+        user_id = current_user().get("id") or getattr(
+            page, "current_user_id", None
+        )
+        if user_id:
+            conn = connect()
+            try:
+                from services.auth_service import set_theme_preference
+
+                set_theme_preference(
+                    conn, user_id, "dark" if dark else "light"
+                )
+            except (
+                sqlite3.Error,
+                OSError,
+                RuntimeError,
+                ValueError,
+                PermissionError,
+            ):
+                page.show_dialog(
+                    get_snackbar_style(
+                        "Could not save theme preference.", BLUE_600
+                    )
+                )
+                return
+            finally:
+                conn.close()
+        apply_theme(dark)
+        # Rebuild the shell (topbar/sidebar) and restore the current tab
+        # so theme-aware surfaces pick up the new palette.
+        build_main_app()
+        if nav_handler["index"]:
+            nav_handler["fn"](nav_handler["index"])
+        page.update()
+
+    def confirm_logout():
+        """Ask before signing out (accidental taps keep the session)."""
+        page.show_dialog(
+            ft.AlertDialog(
+                title=ft.Text("Sign out?"),
+                content=ft.Text(
+                    "You will be signed out of CodePeer on this device."
+                ),
+                actions=[
+                    ft.TextButton(
+                        "Cancel", on_click=lambda e: page.pop_dialog()
+                    ),
+                    ft.ElevatedButton(
+                        "Sign out",
+                        on_click=lambda e: (
+                            page.pop_dialog(),
+                            logout(),
+                        ),
+                    ),
+                ],
+                modal=True,
+            )
+        )
+        page.update()
 
     def build_sidebar(selected: int, width: int):
         user = current_user()
@@ -270,10 +371,20 @@ def main(page: ft.Page):
                             expand=True,
                         ),
                         ft.IconButton(
+                            icon=(
+                                ft.Icons.LIGHT_MODE
+                                if page.theme_mode == ft.ThemeMode.DARK
+                                else ft.Icons.DARK_MODE
+                            ),
+                            tooltip="Toggle dark mode",
+                            icon_color="#A3B7CA",
+                            on_click=lambda e: toggle_theme(),
+                        ),
+                        ft.IconButton(
                             icon=ft.Icons.LOGOUT,
                             tooltip="Sign out",
                             icon_color="#A3B7CA",
-                            on_click=lambda e: logout(),
+                            on_click=lambda e: confirm_logout(),
                         ),
                     ],
                     spacing=12,
@@ -293,7 +404,7 @@ def main(page: ft.Page):
         page.clean()
         content_box = ft.Container(expand=True)
         breadcrumb = mono(
-            "codepeer / dashboard", size=12, color="#476F95"
+            "codepeer / dashboard", size=12, color=_ds.TEXT_SECONDARY
         )
 
         def topbar(show_user=True, show_logout=False):
@@ -327,10 +438,23 @@ def main(page: ft.Page):
                 controls.append(ft.Container(width=8))
                 controls.append(
                     ft.IconButton(
+                        icon=(
+                            ft.Icons.LIGHT_MODE
+                            if page.theme_mode == ft.ThemeMode.DARK
+                            else ft.Icons.DARK_MODE
+                        ),
+                        tooltip="Toggle dark mode",
+                        icon_color=BLUE_600,
+                        on_click=lambda e: toggle_theme(),
+                    )
+                )
+                controls.append(ft.Container(width=8))
+                controls.append(
+                    ft.IconButton(
                         icon=ft.Icons.LOGOUT,
                         tooltip="Sign out",
                         icon_color=BLUE_600,
-                        on_click=lambda e: logout(),
+                        on_click=lambda e: confirm_logout(),
                     )
                 )
             return ft.Container(
@@ -339,7 +463,7 @@ def main(page: ft.Page):
                     vertical_alignment=ft.CrossAxisAlignment.CENTER,
                 ),
                 padding=ft.Padding(24, 12, 24, 12),
-                bgcolor="#FFFFFF",
+                bgcolor=_ds.CARD,
                 border=ft.Border(
                     bottom=ft.BorderSide(1, "#A3B7CA59")
                 ),
@@ -349,6 +473,7 @@ def main(page: ft.Page):
             if not session_still_valid():
                 logout()
                 return
+            nav_handler["index"] = index
             try:
                 content_box.content = VIEWS[index](page)
             except (RuntimeError, ValueError, TypeError):
@@ -446,6 +571,7 @@ def main(page: ft.Page):
         page.update()
 
     def on_auth_success():
+        apply_saved_theme()
         page.clean()
         build_main_app()
 
@@ -472,6 +598,8 @@ def main(page: ft.Page):
         except AttributeError:
             pass
         nav_handler["fn"] = None
+        nav_handler["index"] = 0
+        apply_theme(False)  # sign-in screen always uses the light theme
         page.clean()
         page.add(auth_view(page, on_auth_success))
         page.update()

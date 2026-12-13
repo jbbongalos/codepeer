@@ -5,13 +5,12 @@ import sqlite3
 
 import flet as ft
 
+from utils import design_system as _ds
 from utils.design_system import (
     SPACE_MD,
     SPACE_SM,
     SPACE_XL,
     SPACE_XS,
-    TEXT_PRIMARY,
-    TEXT_TERTIARY,
     WEIGHT_BOLD,
     WEIGHT_SEMIBOLD,
     avatar,
@@ -98,12 +97,12 @@ def skills_view(page: ft.Page) -> ft.Container:
                             user_name,
                             size=14,
                             weight=WEIGHT_SEMIBOLD,
-                            color=TEXT_PRIMARY,
+                            color=_ds.TEXT_PRIMARY,
                         ),
                         mono(
                             assessment["skill_name"],
                             size=11,
-                            color=TEXT_TERTIARY,
+                            color=_ds.TEXT_TERTIARY,
                         ),
                     ],
                     spacing=SPACE_XS,
@@ -114,7 +113,7 @@ def skills_view(page: ft.Page) -> ft.Container:
                 mono(
                     str(assessment.get("taken_at", "N/A")),
                     size=11,
-                    color=TEXT_TERTIARY,
+                    color=_ds.TEXT_TERTIARY,
                 ),
             ],
             spacing=SPACE_MD,
@@ -168,7 +167,7 @@ def skills_view(page: ft.Page) -> ft.Container:
                                 skill_name,
                                 size=20,
                                 weight=WEIGHT_BOLD,
-                                color=TEXT_PRIMARY,
+                                color=_ds.TEXT_PRIMARY,
                             ),
                             ft.Text(
                                 f"{avg:.1f}",
@@ -177,7 +176,7 @@ def skills_view(page: ft.Page) -> ft.Container:
                                 color=score_color(avg),
                             ),
                             score_bar(avg, height=10),
-                            mono(caption, size=11, color=TEXT_TERTIARY),
+                            mono(caption, size=11, color=_ds.TEXT_TERTIARY),
                         ],
                         spacing=SPACE_SM,
                     ),

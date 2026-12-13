@@ -2,6 +2,7 @@
 
 import flet as ft
 
+from utils import design_system as _ds
 from utils.design_system import (
     BLUE_50,
     BLUE_200,
@@ -14,8 +15,6 @@ from utils.design_system import (
     SPACE_XL,
     SPACE_XS,
     TEXT_ON_DARK_DIM,
-    TEXT_PRIMARY,
-    TEXT_TERTIARY,
     WEIGHT_BOLD,
     WEIGHT_SEMIBOLD,
     accent_button,
@@ -183,12 +182,12 @@ def assessments_view(page: ft.Page) -> ft.Container:
                                     assessment["skill_name"],
                                     size=14,
                                     weight=WEIGHT_SEMIBOLD,
-                                    color=TEXT_PRIMARY,
+                                    color=_ds.TEXT_PRIMARY,
                                 ),
                                 mono(
                                     str(assessment.get("taken_at", "N/A")),
                                     size=11,
-                                    color=TEXT_TERTIARY,
+                                    color=_ds.TEXT_TERTIARY,
                                 ),
                             ],
                             spacing=SPACE_XS,

@@ -144,6 +144,26 @@ def demo_account_exists(conn, email: str) -> bool:
     return repository.get_user_by_email(conn, (email or "").strip().lower()) is not None
 
 
+def get_theme_preference(conn, actor_id: int) -> str:
+    """Return the actor's saved theme (light/dark), defaulting to light."""
+    if not actor_id:
+        return "light"
+    return repository.get_user_preferences(conn, actor_id)["theme"]
+
+
+def set_theme_preference(conn, actor_id: int, theme: str) -> str:
+    """Save the actor's own theme preference; audited like other actions."""
+    if theme not in ("light", "dark"):
+        raise ValueError("Theme must be 'light' or 'dark'.")
+    if not actor_id:
+        raise PermissionError("Sign-in required to save theme preferences.")
+    repository.set_user_theme(conn, actor_id, theme)
+    audit.log_event(
+        conn, actor_id, "theme_changed", "preferences", {"theme": theme}
+    )
+    return theme
+
+
 def logout_user(conn, user_id: int, session_token: str | None) -> bool:
     """Public service name for revoking the current user's session."""
     return logout_account(conn, user_id, session_token)

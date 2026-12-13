@@ -3,6 +3,7 @@
 import flet as ft
 
 from app_info import APP_NAME, APP_VERSION
+from utils import design_system as _ds
 from utils.design_system import (
     BLUE_50,
     BLUE_400,
@@ -13,7 +14,6 @@ from utils.design_system import (
     SPACE_XL,
     SPACE_XS,
     TEXT_ON_DARK_DIM,
-    TEXT_PRIMARY,
     WEIGHT_BOLD,
     WEIGHT_SEMIBOLD,
     avatar,
@@ -134,7 +134,7 @@ def about_view(page: ft.Page) -> ft.Container:
                             member["name"],
                             size=16,
                             weight=WEIGHT_SEMIBOLD,
-                            color=TEXT_PRIMARY,
+                            color=_ds.TEXT_PRIMARY,
                         ),
                         chip(member["role"], bg=bg, fg=fg),
                     ],
@@ -153,7 +153,7 @@ def about_view(page: ft.Page) -> ft.Container:
                 ft.Column(
                     controls=[
                         chip(course["code"], bg=bg, fg=fg),
-                        text_title_medium(course["name"], color=TEXT_PRIMARY),
+                        text_title_medium(course["name"], color=_ds.TEXT_PRIMARY),
                     ],
                     spacing=SPACE_SM,
                 ),

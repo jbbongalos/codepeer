@@ -2,13 +2,12 @@
 
 import flet as ft
 
+from utils import design_system as _ds
 from utils.design_system import (
     BLUE_50,
     BLUE_400,
     BLUE_600,
     BLUE_800,
-    BORDER_SUBTLE,
-    CANVAS,
     CODE_ACCENT,
     CODE_COMMENT,
     CODE_FN,
@@ -22,8 +21,6 @@ from utils.design_system import (
     SPACE_XL,
     SPACE_XS,
     TEXT_ON_DARK_DIM,
-    TEXT_PRIMARY,
-    TEXT_TERTIARY,
     accent_button,
     card,
     code_window,
@@ -233,7 +230,7 @@ def home_view(page: ft.Page) -> ft.Container:
                             skill_name,
                             size=14,
                             weight=ft.FontWeight.W_600,
-                            color=TEXT_PRIMARY,
+                            color=_ds.TEXT_PRIMARY,
                             width=110,
                         ),
                         score_bar(score),
@@ -247,7 +244,7 @@ def home_view(page: ft.Page) -> ft.Container:
     else:
         gaps_body = text_body_medium(
             "No assessments yet - record one to see your skill gaps.",
-            color=TEXT_TERTIARY,
+            color=_ds.TEXT_TERTIARY,
         )
 
     gaps_card = card(
@@ -287,7 +284,7 @@ def home_view(page: ft.Page) -> ft.Container:
                                         title,
                                         size=15,
                                         weight=ft.FontWeight.W_600,
-                                        color=TEXT_PRIMARY,
+                                        color=_ds.TEXT_PRIMARY,
                                     ),
                                 ],
                                 spacing=SPACE_SM,
@@ -298,7 +295,7 @@ def home_view(page: ft.Page) -> ft.Container:
                             ft.Text(
                                 description,
                                 size=13,
-                                color=TEXT_TERTIARY,
+                                color=_ds.TEXT_TERTIARY,
                             ),
                         ],
                         spacing=SPACE_XS,
@@ -307,14 +304,14 @@ def home_view(page: ft.Page) -> ft.Container:
                     ft.Icon(
                         ft.Icons.CHEVRON_RIGHT,
                         size=20,
-                        color=TEXT_TERTIARY,
+                        color=_ds.TEXT_TERTIARY,
                     ),
                 ],
                 spacing=SPACE_MD,
                 vertical_alignment=ft.CrossAxisAlignment.CENTER,
             ),
-            bgcolor=CANVAS,
-            border=ft.Border.all(1, BORDER_SUBTLE),
+            bgcolor=_ds.CANVAS,
+            border=ft.Border.all(1, _ds.BORDER_SUBTLE),
             border_radius=RADIUS_MD,
             padding=SPACE_MD,
             on_click=lambda e, idx=target: switch_to(page, idx),
