@@ -88,9 +88,17 @@ def list_users_for_admin(conn, actor_id: int):
     """List users for the admin view; emails are masked for display."""
     require_permission(conn, actor_id, "user.manage")
     users = repository.list_users(conn)
+    try:
+        fernet = crypto.get_fernet(crypto.load_keys())
+    except Exception:  # noqa: BLE001 - fall back to masking stored value
+        fernet = None
     for user in users:
-        user["email"] = crypto.mask_email(user.get("email"))
+        plain = None
+        if fernet is not None:
+            plain = crypto.decrypt_field(fernet, user.get("email_encrypted"))
+        user["email"] = crypto.mask_email(plain or user.get("email"))
         user.pop("email_encrypted", None)
+        user.pop("email_hmac", None)
         user.pop("session_token", None)
         user.pop("session_expires", None)
     return users
@@ -163,9 +171,32 @@ def restore_backup(conn, actor_id: int, backup_path: str, db_path=None):
         "reports",
         "audit_log",
     }
+    # Backups created by backup_database() are encrypted at rest;
+    # decrypt to a temp file for validation (legacy plaintext backups
+    # are validated as-is).
+    validate_path = source
+    tmp_plain = None
     try:
+        from cryptography.fernet import InvalidToken
+
+        from src.security import crypto
+
+        try:
+            fernet = crypto.get_fernet(crypto.load_keys(db_path))
+            plain = fernet.decrypt(source.read_bytes())
+        except InvalidToken:
+            plain = None
+        if plain is not None:
+            import tempfile
+
+            with tempfile.NamedTemporaryFile(
+                suffix=".db", delete=False
+            ) as tmp:
+                tmp.write(plain)
+                tmp_plain = Path(tmp.name)
+            validate_path = tmp_plain
         backup_conn = sqlite3.connect(
-            f"{source.resolve().as_uri()}?mode=ro", uri=True
+            f"{validate_path.resolve().as_uri()}?mode=ro", uri=True
         )
         try:
             integrity = backup_conn.execute("PRAGMA quick_check").fetchone()
@@ -179,6 +210,9 @@ def restore_backup(conn, actor_id: int, backup_path: str, db_path=None):
             backup_conn.close()
     except (OSError, sqlite3.Error) as exc:
         raise ValueError("The selected file is not a valid CodePeer backup.") from exc
+    finally:
+        if tmp_plain is not None:
+            tmp_plain.unlink(missing_ok=True)
     if integrity is None or integrity[0] != "ok" or not required_tables.issubset(tables):
         raise ValueError("The selected file is not a valid CodePeer backup.")
 

@@ -6,14 +6,22 @@ if __package__ == "src.services":
     from src.auth import hash_password
     from src.data import repository
     from src.security import audit, crypto
-    from src.security.auth import authenticate, validate_password
+    from src.security.auth import (
+        authenticate,
+        hash_session_token,
+        validate_password,
+    )
     from src.services.validation import display_name as validate_display_name
     from src.services.validation import email_address
 else:  # Running with src/ itself on sys.path
     from auth import hash_password
     from data import repository
     from security import audit, crypto
-    from security.auth import authenticate, validate_password
+    from security.auth import (
+        authenticate,
+        hash_session_token,
+        validate_password,
+    )
     from services.validation import display_name as validate_display_name
     from services.validation import email_address
 
@@ -27,12 +35,16 @@ def login_user(conn, email: str, password: str) -> dict:
     return authenticate(conn, email, password)
 
 
-def register_account(conn, display_name: str, email: str, password: str) -> dict:
-    """Register a student, or bootstrap the first account as administrator.
+def has_registered_users(conn) -> bool:
+    """Return True when at least one account exists (first-run check)."""
+    return repository.count_users(conn) > 0
 
-    Password rules and field encryption are enforced here so callers cannot
-    bypass them. The first account receives the administrator role; later
-    public registrations receive the least-privileged student role.
+
+def _create_account(conn, display_name, email, password, role):
+    """Validate, encrypt, and insert an account with the given role.
+
+    Input validation, password rules, and field encryption are enforced
+    here so callers cannot bypass them.
     """
     try:
         name = validate_display_name(display_name)
@@ -45,13 +57,12 @@ def register_account(conn, display_name: str, email: str, password: str) -> dict
     if repository.get_user_by_email(conn, address):
         raise RegistrationError("An account with this email already exists.")
 
-    # Load/generate keys before making the account row. Missing keys over an
-    # existing database fail closed instead of storing partially protected data.
+    # Keys are loaded before making the account row; missing keys over an
+    # existing database fail closed instead of storing unprotected data.
     keys = crypto.load_keys()
     encrypted_email = crypto.encrypt_field(
         crypto.get_fernet(keys), address
     )
-    role = "admin" if repository.count_users(conn) == 0 else "student"
     user_id = repository.add_user(
         conn,
         name,
@@ -76,6 +87,27 @@ def register_account(conn, display_name: str, email: str, password: str) -> dict
     }
 
 
+def create_first_admin(conn, display_name: str, email: str, password: str) -> dict:
+    """Create the administrator on a truly empty database (first run only).
+
+    This is the explicit setup step shown before any account exists;
+    regular sign-up never grants admin, and once any account exists
+    this refuses to run.
+    """
+    if has_registered_users(conn):
+        raise RegistrationError("An administrator has already been created.")
+    return _create_account(conn, display_name, email, password, role="admin")
+
+
+def register_account(conn, display_name: str, email: str, password: str) -> dict:
+    """Register a regular student account.
+
+    Sign-up always receives the least-privileged student role; admin
+    promotion is done by an existing administrator.
+    """
+    return _create_account(conn, display_name, email, password, role="student")
+
+
 def register_user(conn, display_name: str, email: str, password: str) -> dict:
     """Public service name for self-service account registration."""
     return register_account(conn, display_name, email, password)
@@ -94,9 +126,10 @@ def logout_account(conn, user_id: int, session_token: str | None) -> bool:
     current = repository.get_session_credentials(conn, user_id)
     if not current or not current["session_token"]:
         return False
-    if not secrets.compare_digest(current["session_token"], session_token):
+    token_digest = hash_session_token(session_token)
+    if not secrets.compare_digest(current["session_token"], token_digest):
         return False
-    if not repository.revoke_session(conn, user_id, session_token):
+    if not repository.revoke_session(conn, user_id, token_digest):
         return False
     audit.log_event(conn, user_id, "logout", "auth", {"user_id": user_id})
     return True

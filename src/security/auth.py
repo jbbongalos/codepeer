@@ -16,17 +16,18 @@ Views call authenticate() instead of querying users directly, so no
 view ever runs SQL for login.
 """
 
+import hashlib
 import logging
 import secrets
 
 if __package__ == "src.security":
     from src.auth import verify_password
     from src.data import repository
-    from src.security import audit
+    from src.security import audit, crypto
 else:  # Running with src/ itself on sys.path
     from auth import verify_password
     from data import repository
-    from security import audit  # type: ignore
+    from security import audit, crypto  # type: ignore
 
 logger = logging.getLogger("CodePeer")
 
@@ -58,6 +59,16 @@ COMMON_PASSWORDS = frozenset(
         "codepeer123",
     }
 )
+
+
+def hash_session_token(token: str) -> str:
+    """Return the SHA-256 digest stored at rest for a session token.
+
+    The plaintext token exists only in memory (the caller's session);
+    the database holds this digest, so a leaked DB file cannot be used
+    to replay sessions.
+    """
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
 class AuthenticationError(PermissionError):
@@ -160,21 +171,36 @@ def authenticate(conn, email: str, password: str) -> dict:
     repository.reset_login_attempts(conn, user["id"])
     logger.info("Login success: user_id=%s role=%s", user["id"], user["role"])
 
-    # Issue session token
+    # Issue session token; store only its digest at rest.
     token = secrets.token_urlsafe(32)
     conn.execute(
         "UPDATE users SET session_token = ?, session_expires = datetime('now', ? || ' hours') "
         "WHERE id = ?",
-        (token, str(SESSION_HOURS), user["id"]),
+        (hash_session_token(token), str(SESSION_HOURS), user["id"]),
     )
     conn.commit()
 
     audit.log_event(conn, user["id"], "login", "auth", {"user_id": user["id"]})
 
+    # Display email comes from the encrypted copy when present; legacy
+    # rows still holding plaintext get backfilled to blind-index storage.
+    display_email = user["email"]
+    try:
+        keys = crypto.load_keys()
+        decrypted = crypto.decrypt_field(
+            crypto.get_fernet(keys), user.get("email_encrypted")
+        )
+        if decrypted:
+            display_email = decrypted
+    except Exception:  # noqa: BLE001, S110 - fall back to stored email
+        pass
+    if not user.get("email_hmac") and "@redacted.invalid" not in str(display_email):
+        repository.set_email_blind_index(conn, user["id"], display_email)
+
     return {
         "id": user["id"],
         "display_name": user["display_name"],
-        "email": user["email"],
+        "email": display_email,
         "role": user["role"],
         "active": user["active"],
         "session_token": token,
@@ -201,7 +227,7 @@ def get_session_user(conn, user_id: int, token: str | None = None) -> dict | Non
     row = conn.execute(
         "SELECT session_token, session_expires FROM users WHERE id = ?", (user_id,)
     ).fetchone()
-    if (not row or not token or not secrets.compare_digest(row["session_token"] or "", token)
+    if (not row or not token or not secrets.compare_digest(row["session_token"] or "", hash_session_token(token))
             or not row["session_expires"]):
         return None
     expiry = conn.execute(

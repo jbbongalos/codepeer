@@ -234,9 +234,12 @@ def test_old_users_table_is_migrated_in_place(tmp_path):
     old.close()
 
     conn = connect(db_path)
+    from src.data.repository import email_blind_index
+
     row = conn.execute(
         "SELECT role, failed_login_attempts, locked_until "
-        "FROM users WHERE email = 'old@example.com'"
+        "FROM users WHERE email_hmac = ?",
+        (email_blind_index("old@example.com"),),
     ).fetchone()
     assert row["role"] == "student"
     assert row["failed_login_attempts"] == 0

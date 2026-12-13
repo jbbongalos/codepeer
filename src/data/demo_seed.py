@@ -14,10 +14,12 @@ if __package__ == "src.data":
         add_match,
         add_skill,
         add_user,
+        email_blind_index,
         get_skill_id,
         get_user_by_email,
         list_assessments,
         list_matches,
+        redacted_email_for_hmac,
         save_assessment,
         update_match_status,
     )
@@ -28,13 +30,17 @@ else:  # Running with src/ itself on sys.path
         add_match,
         add_skill,
         add_user,
+        email_blind_index,
         get_skill_id,
         get_user_by_email,
         list_assessments,
         list_matches,
+        redacted_email_for_hmac,
         save_assessment,
         update_match_status,
     )
+
+ADMIN_USER = ("Demo Admin", "demo.admin@codepeer.dev")
 
 DEMO_USERS = [
     ("Alice Rivera", "demo.alice@codepeer.dev"),
@@ -122,12 +128,23 @@ def seed_demo(db_path: str | None = None, password: str | None = None) -> dict:
             encrypted_email = crypto.encrypt_field(fernet, email)
             if existing:
                 user_ids[email] = existing["id"]
+                blind = email_blind_index(email)
+                stored_email = (
+                    redacted_email_for_hmac(blind) if blind else email
+                )
                 conn.execute(
-                    "UPDATE users SET password_hash = ?, email_encrypted = ?, "
+                    "UPDATE users SET password_hash = ?, email = ?, "
+                    "email_hmac = ?, email_encrypted = ?, "
                     "failed_login_attempts = 0, "
                     "locked_until = NULL, session_token = NULL, session_expires = NULL "
                     "WHERE id = ?",
-                    (password_hash, encrypted_email, existing["id"]),
+                    (
+                        password_hash,
+                        stored_email,
+                        blind,
+                        encrypted_email,
+                        existing["id"],
+                    ),
                 )
             else:
                 user_ids[email] = add_user(
@@ -182,6 +199,63 @@ def seed_demo(db_path: str | None = None, password: str | None = None) -> dict:
         conn.close()
 
 
+def seed_admin(db_path: str | None = None, password: str | None = None) -> dict:
+    """Create (or update) the demo administrator account.
+
+    Explicit alternative to any sign-up elevation: regular registration
+    always creates students, so an admin exists only when an operator
+    runs this deliberately from source with a chosen password.
+    """
+    if not password:
+        raise ValueError(
+            "seed_admin requires an explicit password; there is no "
+            "default admin password in source."
+        )
+    if __package__ == "src.data":
+        from src.security import crypto
+        from src.security.auth import validate_password
+    else:
+        from security import crypto  # type: ignore
+        from security.auth import validate_password  # type: ignore
+    problems = validate_password(password)
+    if problems:
+        raise ValueError(problems[0])
+    name, email = ADMIN_USER
+    fernet = crypto.get_fernet(crypto.load_keys(db_path))
+    encrypted_email = crypto.encrypt_field(fernet, email)
+    blind = email_blind_index(email)
+    conn = connect(db_path)
+    try:
+        create_schema(conn)
+        password_hash = hash_password(password)
+        existing = get_user_by_email(conn, email)
+        if existing:
+            conn.execute(
+                "UPDATE users SET password_hash = ?, email = ?, "
+                "email_hmac = ?, email_encrypted = ?, role = 'admin', "
+                "active = 1, failed_login_attempts = 0, locked_until = NULL, "
+                "session_token = NULL, session_expires = NULL WHERE id = ?",
+                (
+                    password_hash,
+                    redacted_email_for_hmac(blind) if blind else email,
+                    blind,
+                    encrypted_email,
+                    existing["id"],
+                ),
+            )
+            created = False
+        else:
+            add_user(
+                conn, name, email, password_hash,
+                role="admin", email_encrypted=encrypted_email,
+            )
+            created = True
+        conn.commit()
+        return {"admin_email": email, "created": created}
+    finally:
+        conn.close()
+
+
 def seed_if_empty(db_path: str | None = None, password: str | None = None) -> bool:
     """Seed an empty database or repair a database containing only demo users.
 
@@ -192,10 +266,10 @@ def seed_if_empty(db_path: str | None = None, password: str | None = None) -> bo
     conn = connect(db_path)
     try:
         create_schema(conn)
-        emails = {
-            row["email"]
-            for row in conn.execute("SELECT email FROM users").fetchall()
-        }
+        rows = conn.execute(
+            "SELECT email, email_hmac FROM users"
+        ).fetchall()
+        emails = {row["email"] for row in rows}
         state_table = conn.execute(
             "SELECT 1 FROM sqlite_master "
             "WHERE type = 'table' AND name = 'demo_seed_state'"
@@ -210,9 +284,12 @@ def seed_if_empty(db_path: str | None = None, password: str | None = None) -> bo
         conn.close()
 
     demo_emails = {email for _name, email in DEMO_USERS}
-    if emails and (
-        not emails.issubset(demo_emails) or initialized
-    ):
+    demo_blinds = {email_blind_index(email) for email in demo_emails}
+    only_demo = all(
+        row["email"] in demo_emails or row["email_hmac"] in demo_blinds
+        for row in rows
+    )
+    if emails and (not only_demo or initialized):
         return False
     if not password:
         raise ValueError(

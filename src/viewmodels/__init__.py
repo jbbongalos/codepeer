@@ -3,33 +3,37 @@
 try:
     # Running from project root (e.g. under pytest): src/ is a package on sys.path
     from src.data.db import connect, create_schema
-    from src.data.repository import (
-        get_blocked_ids,
-        get_candidates,
-        get_skill_id,
-        list_assessments,
-        list_matches,
-        list_skills,
-        list_users,
-    )
+    from src.data.repository import get_skill_id
+    from src.security.rbac import PermissionDeniedError
+    from src.services.db_match_service import list_matches_for_actor
     from src.services.match_service import (
         request_match as _service_request_match,
+    )
+    from src.services.read_service import (
+        find_candidates,
+        get_blocked_ids_for_actor,
+        list_assessments_for_actor,
+        list_skills_for_actor,
+        list_users_for_actor,
+        load_assessments_overview,
     )
     from src.viewmodels.match_workflow import change_status
 except ImportError:
     # Running with src/ itself on sys.path (packaged Flet app):
     from data.db import connect, create_schema
-    from data.repository import (
-        get_blocked_ids,
-        get_candidates,
-        get_skill_id,
-        list_assessments,
-        list_matches,
-        list_skills,
-        list_users,
-    )
+    from data.repository import get_skill_id
+    from security.rbac import PermissionDeniedError
+    from services.db_match_service import list_matches_for_actor
     from services.match_service import (
         request_match as _service_request_match,
+    )
+    from services.read_service import (
+        find_candidates,
+        get_blocked_ids_for_actor,
+        list_assessments_for_actor,
+        list_skills_for_actor,
+        list_users_for_actor,
+        load_assessments_overview,
     )
     from viewmodels.match_workflow import change_status
 
@@ -68,19 +72,43 @@ class AssessmentViewModel(ViewModelBase):
         try:
             create_schema(conn)
             skill_id = get_skill_id(conn, skill_name)
-            if skill_id is None:
-                raise ValueError(f"Unknown skill: {skill_name!r}")
-
-            from src.services.admin_service import create_assessment
             actor_id = getattr(self.page, "current_user_id", None)
+            if skill_id is None:
+                # New skills are created only through the gated service
+                # (skill.create); other actors get the unknown-skill error.
+                try:
+                    from src.services.admin_service import add_skill
+                except ImportError:
+                    from services.admin_service import add_skill
+                try:
+                    skill_id = add_skill(conn, actor_id, skill_name)
+                except PermissionDeniedError:
+                    raise ValueError(
+                        f"Unknown skill: {skill_name!r}"
+                    ) from None
+
+            try:
+                from src.services.admin_service import create_assessment
+            except ImportError:
+                from services.admin_service import create_assessment
             result = create_assessment(conn, actor_id, user_id, skill_id, score)
             self._load_all(conn)
             return result
         finally:
             conn.close()
 
+    def _actor_id(self):
+        """Signed-in actor from the page, or None when there is no session."""
+        if self.page is None:
+            return None
+        return getattr(self.page, "current_user_id", None)
+
     def _load_all(self, conn=None):
-        """Load all data from repository."""
+        """Load display data through the gated read service.
+
+        Fails closed (empty state) when the actor has no session or lacks
+        the permissions for these reads.
+        """
         if conn is None:
             conn = connect()
             own_conn = True
@@ -89,26 +117,40 @@ class AssessmentViewModel(ViewModelBase):
 
         try:
             create_schema(conn)
-            self.blocked_ids = get_blocked_ids(conn)
-            # Load users
-            self.users = {u["id"]: u for u in list_users(conn)}
-            # Load skills
-            self.skills = {name: None for name in list_skills(conn)}
-            # Load assessments
-            self.assessments = {}
-            for u_id in self.users:
-                for a in list_assessments(conn, u_id):
-                    self.assessments[a["id"]] = {**a, "user_id": u_id}
+            actor_id = self._actor_id()
+            try:
+                self.blocked_ids = get_blocked_ids_for_actor(conn, actor_id)
+                self.users = {
+                    u["id"]: u for u in list_users_for_actor(conn, actor_id)
+                }
+                self.skills = {
+                    name: None
+                    for name in list_skills_for_actor(conn, actor_id)
+                }
+                self.assessments = {
+                    a["id"]: a
+                    for a in load_assessments_overview(conn, actor_id)
+                }
+            except PermissionDeniedError:
+                self.blocked_ids = frozenset()
+                self.users = {}
+                self.skills = {}
+                self.assessments = {}
         finally:
             if own_conn:
                 conn.close()
 
     def get_user_assessments(self, user_id: int) -> list[dict]:
-        """Get all assessments for a user."""
+        """Get all assessments for a user (own records, or view_all)."""
         conn = connect()
         try:
             create_schema(conn)
-            return list_assessments(conn, user_id)
+            try:
+                return list_assessments_for_actor(
+                    conn, self._actor_id(), user_id
+                )
+            except PermissionDeniedError:
+                return []
         finally:
             conn.close()
 
@@ -154,15 +196,24 @@ class MatchingViewModel(AssessmentViewModel):
         conn = connect()
         try:
             create_schema(conn)
-            candidates = get_candidates(conn, skill_name)
-            # enrich candidates with display_name
-            users = {u["id"]: u for u in list_users(conn)}
+            try:
+                candidates = find_candidates(conn, learner_id, skill_name)
+                # enrich candidates with display_name
+                users = {
+                    u["id"]: u
+                    for u in list_users_for_actor(conn, learner_id)
+                }
+            except PermissionDeniedError:
+                return []
             for c in candidates:
                 u = users.get(c["user_id"], {})
                 c["display_name"] = u.get("display_name", f"User {c['user_id']}")
             blocked = blocked_ids if blocked_ids is not None else self.blocked_ids
             if not blocked:
-                blocked = get_blocked_ids(conn)
+                try:
+                    blocked = get_blocked_ids_for_actor(conn, learner_id)
+                except PermissionDeniedError:
+                    blocked = frozenset()
             self.blocked_ids = blocked
         finally:
             conn.close()
@@ -183,7 +234,7 @@ class MatchingViewModel(AssessmentViewModel):
             skill_id = get_skill_id(conn, skill_name)
             if skill_id is None:
                 raise ValueError(f"Unknown skill: {skill_name!r}")
-            for existing in list_matches(conn, learner_id):
+            for existing in list_matches_for_actor(conn, learner_id, learner_id):
                 if (
                     existing["helper_id"] == helper_id
                     and existing.get("skill_name") == skill_name
@@ -221,16 +272,27 @@ class SkillsViewModel(ViewModelBase):
         conn = connect()
         try:
             create_schema(conn)
-            self.skills = {name: None for name in list_skills(conn)}
+            try:
+                names = list_skills_for_actor(
+                    conn, getattr(page, "current_user_id", None)
+                )
+            except PermissionDeniedError:
+                names = []
+            self.skills = {name: None for name in names}
         finally:
             conn.close()
 
     def get_skills(self) -> list[str]:
-        """Get all skill names."""
+        """Get all skill names visible to the signed-in actor."""
         conn = connect()
         try:
             create_schema(conn)
-            return list_skills(conn)
+            try:
+                return list_skills_for_actor(
+                    conn, getattr(self.page, "current_user_id", None)
+                )
+            except PermissionDeniedError:
+                return []
         finally:
             conn.close()
 
@@ -245,15 +307,26 @@ class UsersViewModel(ViewModelBase):
         conn = connect()
         try:
             create_schema(conn)
-            self.users = {u["id"]: u for u in list_users(conn)}
+            try:
+                users = list_users_for_actor(
+                    conn, getattr(page, "current_user_id", None)
+                )
+            except PermissionDeniedError:
+                users = []
+            self.users = {u["id"]: u for u in users}
         finally:
             conn.close()
 
     def get_users(self) -> list[dict]:
-        """Get all users."""
+        """Get sanitized users visible to the signed-in actor."""
         conn = connect()
         try:
             create_schema(conn)
-            return list_users(conn)
+            try:
+                return list_users_for_actor(
+                    conn, getattr(self.page, "current_user_id", None)
+                )
+            except PermissionDeniedError:
+                return []
         finally:
             conn.close()

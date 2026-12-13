@@ -6,12 +6,54 @@ import sqlite3
 logger = logging.getLogger("CodePeer")
 
 
+def email_blind_index(email: str) -> str | None:
+    """HMAC blind index for an email, or None when keys are unavailable."""
+    try:
+        try:
+            from src.security import crypto
+        except ImportError:
+            from security import crypto  # type: ignore
+        keys = crypto.load_keys()
+        return crypto.compute_hmac(
+            keys["audit_key"], (email or "").strip().lower()
+        )
+    except Exception:  # noqa: BLE001 - callers fall back to stored email
+        return None
+
+
+def redacted_email_for_hmac(blind: str) -> str:
+    """Unique placeholder stored in the email column instead of plaintext."""
+    return f"u-{blind[:24]}@redacted.invalid"
+
+
+def _stored_email(email: str) -> tuple[str, str | None]:
+    """Return (stored_email, blind_index) protecting the plaintext email."""
+    blind = email_blind_index(email)
+    if blind:
+        return redacted_email_for_hmac(blind), blind
+    return email, None
+
+
 def get_user_by_email(conn: sqlite3.Connection, email: str) -> dict | None:
-    """Return the user row for an email, or None if not registered."""
-    row = conn.execute(
-        "SELECT id, display_name, email, active FROM users WHERE email = ?",
-        (email,),
-    ).fetchone()
+    """Return the user row for an email, or None if not registered.
+
+    Looks up by blind index first, then by the legacy plaintext column
+    for rows not yet migrated.
+    """
+    blind = email_blind_index(email)
+    row = None
+    if blind:
+        row = conn.execute(
+            "SELECT id, display_name, email, email_hmac, active "
+            "FROM users WHERE email_hmac = ?",
+            (blind,),
+        ).fetchone()
+    if row is None:
+        row = conn.execute(
+            "SELECT id, display_name, email, email_hmac, active "
+            "FROM users WHERE email = ?",
+            (email,),
+        ).fetchone()
     return dict(row) if row else None
 
 
@@ -23,12 +65,17 @@ def add_user(
     role: str = "student",
     email_encrypted: str | None = None,
 ) -> int:
-    """Insert a user with a hash and optional encrypted email copy."""
+    """Insert a user with a hash and optional encrypted email copy.
+
+    Only the blind index and a redacted placeholder are stored for the
+    email when keys are available; plaintext is the fallback otherwise.
+    """
+    stored_email, blind = _stored_email(email)
     cur = conn.execute(
         "INSERT INTO users "
-        "(display_name, email, password_hash, role, email_encrypted) "
-        "VALUES (?, ?, ?, ?, ?)",
-        (display_name, email, password_hash, role, email_encrypted),
+        "(display_name, email, email_hmac, password_hash, role, email_encrypted) "
+        "VALUES (?, ?, ?, ?, ?, ?)",
+        (display_name, stored_email, blind, password_hash, role, email_encrypted),
     )
     conn.commit()
     return cur.lastrowid
@@ -52,13 +99,13 @@ def get_session_credentials(
 
 
 def revoke_session(
-    conn: sqlite3.Connection, user_id: int, expected_token: str
+    conn: sqlite3.Connection, user_id: int, expected_token_digest: str
 ) -> bool:
-    """Clear a session only if its token still matches the caller's token."""
+    """Clear a session only if its stored token digest matches."""
     cur = conn.execute(
         "UPDATE users SET session_token = NULL, session_expires = NULL "
         "WHERE id = ? AND session_token = ?",
-        (user_id, expected_token),
+        (user_id, expected_token_digest),
     )
     conn.commit()
     return cur.rowcount == 1
@@ -95,7 +142,7 @@ def list_skills(conn: sqlite3.Connection) -> list[str]:
 def list_users(conn: sqlite3.Connection) -> list[dict]:
     """Return all users."""
     rows = conn.execute(
-        "SELECT id, display_name, email, email_encrypted, role, active, session_token, session_expires "
+        "SELECT id, display_name, email, email_hmac, email_encrypted, role, active, session_token, session_expires "
         "FROM users ORDER BY id"
     ).fetchall()
     return [dict(row) for row in rows]
@@ -117,8 +164,11 @@ def update_user(
         fields.append("display_name = ?")
         values.append(display_name)
     if email is not None:
+        stored_email, blind = _stored_email(email)
         fields.append("email = ?")
-        values.append(email)
+        values.append(stored_email)
+        fields.append("email_hmac = ?")
+        values.append(blind)
     if email_encrypted is not None:
         fields.append("email_encrypted = ?")
         values.append(email_encrypted)
@@ -177,10 +227,25 @@ def set_user_active(conn: sqlite3.Connection, user_id: int, active: bool) -> boo
     return cur.rowcount > 0
 
 
+def set_email_blind_index(
+    conn: sqlite3.Connection, user_id: int, plaintext_email: str
+) -> bool:
+    """Backfill a legacy row: store blind index + redacted placeholder."""
+    blind = email_blind_index(plaintext_email)
+    if not blind:
+        return False
+    cur = conn.execute(
+        "UPDATE users SET email = ?, email_hmac = ? WHERE id = ?",
+        (redacted_email_for_hmac(blind), blind, user_id),
+    )
+    conn.commit()
+    return cur.rowcount > 0
+
+
 def get_user_by_id(conn: sqlite3.Connection, user_id: int) -> dict | None:
     """Return the public user row by id, or None if not found."""
     row = conn.execute(
-        "SELECT id, display_name, email, email_encrypted, role, active, session_token, session_expires "
+        "SELECT id, display_name, email, email_hmac, email_encrypted, role, active, session_token, session_expires "
         "FROM users WHERE id = ?",
         (user_id,),
     ).fetchone()
@@ -188,13 +253,27 @@ def get_user_by_id(conn: sqlite3.Connection, user_id: int) -> dict | None:
 
 
 def get_auth_user_by_email(conn: sqlite3.Connection, email: str) -> dict | None:
-    """Return the full authentication row for login, or None if not registered."""
-    row = conn.execute(
-        "SELECT id, display_name, email, email_encrypted, password_hash, role, active, "
-        "failed_login_attempts, locked_until, session_token, session_expires "
-        "FROM users WHERE email = ?",
-        (email,),
-    ).fetchone()
+    """Return the full authentication row for login, or None if not registered.
+
+    Blind-index lookup first, then legacy plaintext fallback.
+    """
+    blind = email_blind_index(email)
+    row = None
+    columns = (
+        "id, display_name, email, email_hmac, email_encrypted, password_hash, "
+        "role, active, failed_login_attempts, locked_until, "
+        "session_token, session_expires"
+    )
+    if blind:
+        row = conn.execute(
+            f"SELECT {columns} FROM users WHERE email_hmac = ?",
+            (blind,),
+        ).fetchone()
+    if row is None:
+        row = conn.execute(
+            f"SELECT {columns} FROM users WHERE email = ?",
+            (email,),
+        ).fetchone()
     return dict(row) if row else None
 
 
