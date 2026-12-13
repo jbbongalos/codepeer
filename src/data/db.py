@@ -68,11 +68,7 @@ def _migrate(conn: sqlite3.Connection) -> None:
 
 
 def _backfill_email_blind_index(conn: sqlite3.Connection) -> None:
-    """Replace legacy plaintext emails with blind-index placeholders.
-
-    Best-effort: rows keep working via plaintext fallback lookup when
-    keys are unavailable (login backfills them lazily instead).
-    """
+    """Replace legacy plaintext emails with blind-index placeholders."""
     try:
         rows = conn.execute(
             "SELECT id, email FROM users WHERE email_hmac IS NULL "
@@ -147,8 +143,6 @@ def restore_database(backup_path: str, db_path: str | None = None) -> bool:
     src = Path(backup_path)
     if not src.exists():
         raise FileNotFoundError(f"Backup file not found: {src}")
-    # Encrypted backups (current format) are decrypted to a temp file;
-    # legacy plaintext backups are used as-is.
     raw = src.read_bytes()
     plain_path = src
     tmp_plain = None
@@ -163,8 +157,7 @@ def restore_database(backup_path: str, db_path: str | None = None) -> bool:
             tmp_plain = dest.with_suffix(dest.suffix + ".tmp-plain")
             tmp_plain.write_bytes(plain)
             plain_path = tmp_plain
-        # Use backup API to restore consistently
-        src_conn = sqlite3.connect(str(plain_path))
+            src_conn = sqlite3.connect(str(plain_path))
         dest_conn = sqlite3.connect(str(dest))
         try:
             src_conn.backup(dest_conn)

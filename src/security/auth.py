@@ -182,8 +182,6 @@ def authenticate(conn, email: str, password: str) -> dict:
 
     audit.log_event(conn, user["id"], "login", "auth", {"user_id": user["id"]})
 
-    # Display email comes from the encrypted copy when present; legacy
-    # rows still holding plaintext get backfilled to blind-index storage.
     display_email = user["email"]
     try:
         keys = crypto.load_keys()

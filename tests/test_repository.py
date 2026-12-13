@@ -56,6 +56,8 @@ def test_get_candidates_returns_scores_for_one_skill():
 
     assert len(rows) == 2
     assert {r["user_id"] for r in rows} == {ana, ben}
+    # Case-insensitive: typed skill casing does not matter.
+    assert get_candidates(conn, "python loops") == rows
 
 
 def test_blocked_ids_come_from_open_reports_only():

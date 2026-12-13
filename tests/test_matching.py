@@ -51,3 +51,9 @@ def test_blocked_peer_is_not_suggested():
     candidates = [peer(2, 95), peer(3, 90)]
     result = suggest_peers(1, "Python loops", candidates, blocked_ids=frozenset({2}))
     assert [c["user_id"] for c in result] == [3]
+
+
+def test_skill_matching_is_case_insensitive():
+    candidates = [peer(2, 95, skill="Python loops")]
+    assert suggest_peers(1, "python loops", candidates)
+    assert suggest_peers(1, "PYTHON LOOPS", candidates)

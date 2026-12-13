@@ -86,17 +86,10 @@ def main(page: ft.Page):
         ]
         conn.close()
         logger.info("Database schema ready. Tables: %s", tables)
-        # First run: no accounts exist, so the
-        # sign-up view bootstraps the first account as administrator with a
-        # user-chosen password -- there is no default password. Fictional
-        # demo data is created only from source via scripts/seed_demo.py,
-        # never automatically by the packaged app.
     except (sqlite3.Error, OSError, RuntimeError) as exc:
         logger.error("Schema setup failed: %s", exc)
 
     page.title = APP_NAME
-    # App window icon (Windows desktop title bar/taskbar). The .ico is
-    # generated from assets/icon.png; falls back silently where unsupported.
     try:
         _here = Path(__file__).resolve().parent
         for _icon in (
@@ -216,8 +209,6 @@ def main(page: ft.Page):
             finally:
                 conn.close()
         apply_theme(dark)
-        # Rebuild the shell (topbar/sidebar) and restore the current tab
-        # so theme-aware surfaces pick up the new palette.
         build_main_app()
         if nav_handler["index"]:
             nav_handler["fn"](nav_handler["index"])
@@ -337,9 +328,6 @@ def main(page: ft.Page):
                 ft.Container(height=26),
                 mono("// WORKSPACE", size=10, color="#A3B7CA"),
                 ft.Container(height=10),
-                # Scrollable nav region: with 9 items the list can exceed
-                # short windows; the profile/footer stay pinned below
-                # instead of being pushed off-screen.
                 ft.Container(
                     expand=True,
                     content=ft.Column(

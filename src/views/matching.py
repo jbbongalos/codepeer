@@ -67,7 +67,6 @@ def matching_view(page: ft.Page) -> ft.Container:
     matching_vm = MatchingViewModel(page)
 
     # The signed-in user is always the learner — no ID typing.
-    # Fail closed: never fall back to user 1 when there is no session.
     learner_id = getattr(page, "current_user_id", None)
 
     skill_input = create_text_field(
@@ -210,8 +209,6 @@ def matching_view(page: ft.Page) -> ft.Container:
             visible=False,
         )
 
-        # Identity row, then actions row: stacking keeps the card
-        # within phone widths instead of overflowing the Row.
         return card(
             ft.Column(
                 controls=[
@@ -240,7 +237,6 @@ def matching_view(page: ft.Page) -> ft.Container:
                                         vertical_alignment=(
                                             ft.CrossAxisAlignment.CENTER
                                         ),
-                                        wrap=True,
                                     ),
                                     ft.Row(
                                         controls=[
@@ -274,7 +270,6 @@ def matching_view(page: ft.Page) -> ft.Container:
                             ),
                         ],
                         spacing=SPACE_MD,
-                        wrap=True,
                     ),
                 ],
                 spacing=SPACE_MD,
@@ -322,7 +317,7 @@ def matching_view(page: ft.Page) -> ft.Container:
     def _quick_chip(skill):
         def _pick(e, s=skill):
             skill_input.value = s
-            page.update()
+            show_results(e)
 
         return ft.Container(
             content=chip(skill, bg=BLUE_50, fg=BLUE_600),

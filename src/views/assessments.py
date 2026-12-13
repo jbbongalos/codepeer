@@ -46,7 +46,6 @@ def assessments_view(page: ft.Page) -> ft.Container:
     skills_vm = SkillsViewModel(page)
 
     # Assessments are always recorded for the signed-in user.
-    # Fail closed: never fall back to user 1 when there is no session.
     current_user_id = getattr(page, "current_user_id", None)
     user_data = page.data.get("user", {}) if isinstance(page.data, dict) else {}
     current_user = assessment_vm.users.get(

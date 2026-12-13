@@ -171,9 +171,6 @@ def restore_backup(conn, actor_id: int, backup_path: str, db_path=None):
         "reports",
         "audit_log",
     }
-    # Backups created by backup_database() are encrypted at rest;
-    # decrypt to a temp file for validation (legacy plaintext backups
-    # are validated as-is).
     validate_path = source
     tmp_plain = None
     try:

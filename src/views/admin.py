@@ -169,9 +169,6 @@ def admin_view(page: ft.Page) -> ft.Container:
 
     def _user_row(user):
         """One user row: identity, role dropdown, active toggle, reset."""
-        # Styled like every other field in the app. A raw ft.Dropdown
-        # renders with the default grey filled background in Flet 0.86
-        # (the "grey box"); create_dropdown gives it the white field look.
         role_dropdown = create_dropdown(
             label="Role",
             hint_text=user["role"],
@@ -198,8 +195,6 @@ def admin_view(page: ft.Page) -> ft.Container:
             ):
                 _render_users()
 
-        # Two stacked rows so nothing overflows at phone widths: identity
-        # on the first line, controls (role/status/password) on the second.
         return ft.Column(
             controls=[
                 ft.Row(
@@ -308,9 +303,6 @@ def admin_view(page: ft.Page) -> ft.Container:
             )
         reports_column.controls = rows or [text_body_small("No reports.")]
 
-    # No fixed width: a 520px field inside a wrapped Row squeezes/wraps
-    # badly at narrower widths and can render as an empty grey box.
-    # expand=True lets it fill its row instead.
     restore_input = create_text_field(
         label="Backup file path",
         hint_text="e.g. /path/to/codepeer.backup-1234567890.db",
@@ -342,9 +334,6 @@ def admin_view(page: ft.Page) -> ft.Container:
     _render_users()
     _render_reports()
 
-    # Permission-gated sections: Backup & restore needs security.backup,
-    # the Reports queue needs report.moderate (service gates enforce both
-    # regardless of visibility).
     can_backup = _has_permission(actor_id, "security.backup")
     can_moderate = _has_permission(actor_id, "report.moderate")
 

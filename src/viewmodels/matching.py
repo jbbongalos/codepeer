@@ -15,7 +15,7 @@ def suggest_peers(learner_id, skill, candidates, blocked_ids=frozenset()):
     """Return up to 3 eligible peers for one skill, highest score first."""
     eligible = []
     for c in candidates:
-        if c["skill_name"] != skill:
+        if c["skill_name"].lower() != skill.lower():
             continue
         if c["score"] < MIN_SCORE:
             continue
