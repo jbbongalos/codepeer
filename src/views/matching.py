@@ -26,6 +26,7 @@ from utils.design_system import (
     create_text_field,
     dark_panel,
     empty_state,
+    get_dialog_style,
     get_snackbar_style,
     icon_box,
     loading_indicator,
@@ -122,6 +123,71 @@ def matching_view(page: ft.Page) -> ft.Container:
         page.show_dialog(snack)
         page.update()
 
+    def _report_dialog(mentor_id, mentor_name):
+        """Dialog to report a peer; filing goes through the service gate."""
+        reason_input = create_text_field(
+            label="Reason",
+            hint_text="Why are you reporting this peer?",
+            width=360,
+            prefix_icon=ft.Icons.FLAG,
+        )
+
+        def submit(e):
+            reason = (reason_input.value or "").strip()
+            if not reason:
+                snack = get_snackbar_style(
+                    "Please provide a reason.", CORAL_DARK
+                )
+                page.show_dialog(snack)
+                page.update()
+                return
+            try:
+                try:
+                    from services.admin_service import report_user
+                except ImportError:
+                    from src.services.admin_service import report_user
+                from data.db import connect, create_schema
+
+                conn = connect()
+                try:
+                    create_schema(conn)
+                    report_user(conn, learner_id, mentor_id, reason)
+                finally:
+                    conn.close()
+                snack = get_snackbar_style(
+                    f"Report submitted for {mentor_name}.", BLUE_600
+                )
+            except PermissionError:
+                snack = get_snackbar_style(
+                    "You don't have permission to file reports.",
+                    CORAL_DARK,
+                )
+            except (ValueError, OSError, RuntimeError) as exc:
+                snack = get_snackbar_style(f"Error: {exc}", CORAL_DARK)
+            page.show_dialog(snack)
+            page.pop_dialog()
+            page.update()
+
+        page.show_dialog(
+            get_dialog_style(
+                f"Report {mentor_name}",
+                ft.Column(
+                    controls=[reason_input], spacing=SPACE_MD, tight=True
+                ),
+                actions=[
+                    secondary_button(
+                        "Cancel", height=44,
+                        on_click=lambda e: page.pop_dialog(),
+                    ),
+                    primary_button(
+                        "Submit report", icon=ft.Icons.FLAG,
+                        height=44, on_click=submit,
+                    ),
+                ],
+                width=440,
+            )
+        )
+
     def _peer_card(suggestion, index, skill_name):
         display_name = suggestion.get("display_name", "Peer")
         mentor_id = suggestion.get("user_id")
@@ -187,6 +253,14 @@ def matching_view(page: ft.Page) -> ft.Container:
                     ),
                     request_btn,
                     request_busy,
+                    secondary_button(
+                        "Report",
+                        icon=ft.Icons.FLAG,
+                        height=40,
+                        on_click=lambda e, mid=mentor_id, name=display_name: (
+                            _report_dialog(mid, name)
+                        ),
+                    ),
                 ],
                 spacing=SPACE_MD,
                 vertical_alignment=ft.CrossAxisAlignment.CENTER,

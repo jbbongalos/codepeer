@@ -9,7 +9,9 @@ if __package__ == "src.views":
     from src.security.auth import AuthenticationError
     from src.services.auth_service import (
         RegistrationError,
+        create_first_admin,
         demo_account_exists,
+        has_registered_users,
         login_user,
         register_user,
     )
@@ -18,7 +20,9 @@ else:
     from security.auth import AuthenticationError
     from services.auth_service import (
         RegistrationError,
+        create_first_admin,
         demo_account_exists,
+        has_registered_users,
         login_user,
         register_user,
     )
@@ -67,11 +71,128 @@ from utils.design_system import (
 )
 
 
+def _first_run_admin_view(page, on_success, form_width) -> ft.Column:
+    """Create-administrator setup shown only when no account exists yet."""
+    name_field = create_text_field(
+        label="Display name", hint_text="Administrator name",
+        prefix_icon=ft.Icons.PERSON_OUTLINED, width=form_width,
+        autofocus=True,
+    )
+    email_field = create_text_field(
+        label="Email address", hint_text="admin@example.com",
+        prefix_icon=ft.Icons.EMAIL_OUTLINED, width=form_width,
+        keyboard_type=ft.KeyboardType.EMAIL, autocorrect=False,
+    )
+    password_field = create_text_field(
+        label="Password", hint_text="At least 12 characters",
+        prefix_icon=ft.Icons.LOCK_OUTLINED, width=form_width,
+        password=True, can_reveal_password=True,
+    )
+    confirm_field = create_text_field(
+        label="Confirm Password", hint_text="Repeat your password",
+        prefix_icon=ft.Icons.LOCK_OUTLINED, width=form_width,
+        password=True, can_reveal_password=True,
+        on_submit=lambda e: on_create(e),
+    )
+    create_button = primary_button(
+        "Create administrator", icon=ft.Icons.ADMIN_PANEL_SETTINGS,
+        width=form_width, height=50,
+    )
+    busy_row = ft.Row(
+        controls=[loading_indicator(size=18), ft.Text("Creating...", size=12)],
+        visible=False, alignment=ft.MainAxisAlignment.CENTER, spacing=SPACE_SM,
+        width=form_width, height=50,
+    )
+
+    def _error(message):
+        page.show_dialog(get_snackbar_style(message, CORAL_DARK))
+        page.update()
+
+    def on_create(e):
+        name = (name_field.value or "").strip()
+        email = (email_field.value or "").strip().lower()
+        password = password_field.value or ""
+        confirm = confirm_field.value or ""
+        if not name or not email or not password:
+            _error("Please fill in all fields.")
+            return
+        if password != confirm:
+            _error("Passwords do not match.")
+            return
+        with busy_state(page, create_button, busy_row):
+            conn = connect()
+            try:
+                try:
+                    create_first_admin(conn, name, email, password)
+                    user = login_user(conn, email, password)
+                except RegistrationError as exc:
+                    _error(str(exc))
+                    return
+                except AuthenticationError as exc:
+                    _error(str(exc))
+                    return
+                except RuntimeError:
+                    _error("Unable to initialize account protection. "
+                           "Please try again.")
+                    return
+                except (sqlite3.Error, OSError):
+                    _error("Unable to create the administrator right now. "
+                           "Please try again.")
+                    return
+            finally:
+                conn.close()
+        page.data = {"authenticated": True, "user": user}
+        page.current_user_id = user["id"]
+        page.show_dialog(
+            get_snackbar_style(f"Administrator created for {name}!", BLUE_800)
+        )
+        on_success()
+
+    create_button.on_click = on_create
+    return ft.Column(
+        controls=[
+            ft.Container(height=SPACE_2XL),
+            eyebrow("// first run", color=BLUE_600),
+            text_headline_large("Create administrator", color=TEXT_PRIMARY),
+            text_body_medium(
+                "No accounts exist yet. Create the administrator account "
+                "to set up CodePeer. Regular sign-up afterwards always "
+                "creates a student account.",
+                color=TEXT_TERTIARY,
+            ),
+            ft.Container(height=SPACE_MD),
+            name_field,
+            email_field,
+            password_field,
+            confirm_field,
+            create_button,
+            busy_row,
+        ],
+        horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+        spacing=SPACE_MD,
+        expand=True,
+        scroll=ft.ScrollMode.AUTO,
+    )
+
+
 def auth_view(page: ft.Page, on_success: callable) -> ft.Container:
     """Return the Authentication (Sign In / Sign Up) screen."""
 
     compact = page.width is not None and page.width < 760
     form_width = 312 if compact else 360
+
+    # First run on an empty database: explicit administrator setup.
+    # Regular sign-up (below) never grants admin.
+    try:
+        _probe = connect()
+        try:
+            needs_admin = not has_registered_users(_probe)
+        finally:
+            _probe.close()
+    except (sqlite3.Error, OSError, RuntimeError):
+        needs_admin = False
+    if needs_admin:
+        return _first_run_admin_view(page, on_success, form_width)
 
     # ---------------- Sign In form ----------------
     si_email = create_text_field(

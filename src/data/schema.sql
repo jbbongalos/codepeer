@@ -2,6 +2,7 @@ CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     display_name TEXT NOT NULL,
     email TEXT NOT NULL UNIQUE,
+    email_hmac TEXT,
     email_encrypted TEXT,
     password_hash TEXT NOT NULL,
     role TEXT NOT NULL DEFAULT 'student'

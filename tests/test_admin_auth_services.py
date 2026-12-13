@@ -148,16 +148,32 @@ def test_report_and_moderate_flow():
 # --- auth_service: registration bootstrap + session lifecycle --------------
 
 
-def test_first_registered_user_is_admin_later_users_student():
+def test_signup_always_student_and_first_admin_is_explicit():
+    from src.services.auth_service import create_first_admin
+
     conn = make_conn()
+    # Regular sign-up never grants admin, even on an empty database.
     first = register_account(conn, "First", "first@example.com", STRONG)
-    second = register_account(conn, "Second", "second@example.com", STRONG)
-    assert first["role"] == "admin"
-    assert second["role"] == "student"
+    assert first["role"] == "student"
+    # Once any account exists, first-admin creation refuses to run.
+    with pytest.raises(RegistrationError):
+        create_first_admin(conn, "Boss", "boss@example.com", STRONG)
+
+
+def test_create_first_admin_only_on_empty_database():
+    from src.services.auth_service import create_first_admin
+
+    conn = make_conn()
+    admin = create_first_admin(conn, "Boss", "boss@example.com", STRONG)
+    assert admin["role"] == "admin"
+    with pytest.raises(RegistrationError):
+        create_first_admin(conn, "Second", "second@example.com", STRONG)
+    # The created admin can sign in immediately.
+    assert login_user(conn, "boss@example.com", STRONG)["role"] == "admin"
     keys = crypto.load_keys()
-    row = get_user_by_id(conn, second["id"])
+    row = get_user_by_id(conn, admin["id"])
     assert crypto.decrypt_field(crypto.get_fernet(keys), row["email_encrypted"]) == (
-        "second@example.com"
+        "boss@example.com"
     )
 
 
@@ -185,7 +201,9 @@ def test_reset_password_and_masked_user_list():
     assert login_user(conn, "stu@example.com", "New-strong-pass-2026")["id"] == student
     users = list_users_for_admin(conn, admin)
     masked = {u["id"]: u["email"] for u in users}
-    assert masked[student].startswith("s***@")
+    # Fixture user was inserted via repository directly (no encrypted
+    # copy), so the masked value comes from its redacted placeholder.
+    assert masked[student] == "u***@r***.invalid"
     assert "email_encrypted" not in users[0]
     with pytest.raises(PermissionDeniedError):
         list_users_for_admin(conn, student)
@@ -308,6 +326,66 @@ def test_register_on_legacy_plaintext_db_generates_keys():
         "jakee@example.com"
     )
     assert audit.verify_chain(conn)
+
+
+def test_session_token_stored_only_as_digest():
+    from src.security.auth import hash_session_token
+
+    conn = make_conn()
+    register_account(conn, "First", "first@example.com", STRONG)
+    user = login_user(conn, "first@example.com", STRONG)
+    row = get_user_by_id(conn, user["id"])
+    assert row["session_token"] == hash_session_token(user["session_token"])
+    assert row["session_token"] != user["session_token"]
+
+
+def test_email_stored_blind_indexed_not_plaintext():
+    conn = make_conn()
+    created = register_account(conn, "First", "first@example.com", STRONG)
+    row = conn.execute(
+        "SELECT email, email_hmac FROM users WHERE id = ?", (created["id"],)
+    ).fetchone()
+    assert "first@example.com" not in row["email"]
+    assert row["email"].endswith("@redacted.invalid")
+    assert row["email_hmac"]
+    # Login by plaintext email still works and returns the real address.
+    logged = login_user(conn, "first@example.com", STRONG)
+    assert logged["email"] == "first@example.com"
+
+
+def test_read_service_sanitizes_and_denies():
+    from src.security.rbac import PermissionDeniedError as PDE
+    from src.services.read_service import (
+        list_assessments_for_actor,
+        list_reports_for_moderator,
+        list_users_for_actor,
+    )
+
+    conn = make_conn()
+    admin = make_user(conn, "admin@example.com", "admin")
+    student = make_user(conn, "stu@example.com", "student")
+    users = list_users_for_actor(conn, student)
+    assert users and all("session_token" not in u for u in users)
+    assert all("password_hash" not in u for u in users)
+    with pytest.raises(PDE):
+        list_users_for_actor(conn, None)
+    with pytest.raises(PDE):
+        list_assessments_for_actor(conn, student, admin)
+    with pytest.raises(PDE):
+        list_reports_for_moderator(conn, student)
+
+
+def test_backup_file_is_encrypted_at_rest(tmp_path):
+    from src.services.admin_service import create_backup
+
+    db_file = str(tmp_path / "live.db")
+    conn = connect(db_file)
+    create_schema(conn)
+    admin = make_user(conn, "admin@example.com", "admin")
+    backup = create_backup(conn, admin, db_file)
+    raw = backup.read_bytes()
+    assert not raw.startswith(b"SQLite format 3")
+    conn.close()
 
 
 def test_login_then_logout_revokes_session():

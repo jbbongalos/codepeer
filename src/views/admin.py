@@ -16,19 +16,23 @@ try:
         assign_role,
         create_backup,
         list_users_for_admin,
+        moderate_report,
         reset_password,
         restore_backup,
         set_user_active,
     )
+    from services.read_service import list_reports_for_moderator
 except ImportError:  # Running as src.views.admin (tests / source imports)
     from src.services.admin_service import (
         assign_role,
         create_backup,
         list_users_for_admin,
+        moderate_report,
         reset_password,
         restore_backup,
         set_user_active,
     )
+    from src.services.read_service import list_reports_for_moderator
 
 try:
     from security.rbac import get_permissions
@@ -60,10 +64,10 @@ logger = logging.getLogger(__name__)
 ROLES = ("student", "helper", "admin", "auditor")
 
 
-def _can_backup(actor_id) -> bool:
-    """True only with the security.backup permission (admin role).
+def _has_permission(actor_id, permission) -> bool:
+    """True when the actor currently holds ``permission``.
 
-    Decides whether the Backup & restore section is shown at all; the
+    Decides whether permission-gated sections are shown at all; the
     service layer re-checks the permission on every action regardless.
     """
     if not actor_id:
@@ -75,7 +79,7 @@ def _can_backup(actor_id) -> bool:
     conn = connect()
     try:
         create_schema(conn)
-        return "security.backup" in get_permissions(conn, actor_id)
+        return permission in get_permissions(conn, actor_id)
     except Exception:  # noqa: BLE001 - fail closed: hide the section
         return False
     finally:
@@ -101,6 +105,7 @@ def admin_view(page: ft.Page) -> ft.Container:
     """Return the Admin screen (user management + backup/restore)."""
     actor_id = getattr(page, "current_user_id", None)
     users_column = ft.Column(controls=[], spacing=SPACE_MD)
+    reports_column = ft.Column(controls=[], spacing=SPACE_MD)
 
     def _snack(message):
         page.show_dialog(get_snackbar_style(message))
@@ -242,6 +247,53 @@ def admin_view(page: ft.Page) -> ft.Container:
             text_body_small("No users yet.")
         ]
 
+    def _render_reports():
+        from data.db import connect, create_schema
+
+        conn = connect()
+        try:
+            create_schema(conn)
+            try:
+                reports = list_reports_for_moderator(conn, actor_id)
+            except PermissionError:
+                reports = []
+        finally:
+            conn.close()
+
+        def on_resolve(e, report_id):
+            if _run(
+                lambda c: moderate_report(c, actor_id, report_id),
+                "Report resolved.",
+            ):
+                _render_reports()
+
+        rows = []
+        for report in reports:
+            controls = [
+                ft.Text(
+                    f"{report['reporter_name']} → {report['reported_name']}: "
+                    f"{report['reason']}",
+                    size=13,
+                    expand=True,
+                ),
+                chip(report["status"]),
+            ]
+            if report["status"] == "Open":
+                controls.append(
+                    secondary_button(
+                        "Resolve", height=40,
+                        on_click=lambda e, rid=report["id"]: on_resolve(e, rid),
+                    )
+                )
+            rows.append(
+                ft.Row(
+                    controls=controls,
+                    spacing=SPACE_SM,
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                )
+            )
+        reports_column.controls = rows or [text_body_small("No reports.")]
+
     # No fixed width: a 520px field inside a wrapped Row squeezes/wraps
     # badly at narrower widths and can render as an empty grey box.
     # expand=True lets it fill its row instead.
@@ -274,10 +326,13 @@ def admin_view(page: ft.Page) -> ft.Container:
             _render_users()
 
     _render_users()
+    _render_reports()
 
-    # Backup & restore is admin-only: hide the whole section unless the
-    # actor holds security.backup (the service gate also enforces it).
-    can_backup = _can_backup(actor_id)
+    # Permission-gated sections: Backup & restore needs security.backup,
+    # the Reports queue needs report.moderate (service gates enforce both
+    # regardless of visibility).
+    can_backup = _has_permission(actor_id, "security.backup")
+    can_moderate = _has_permission(actor_id, "report.moderate")
 
     content_controls = [
         page_header(
@@ -292,11 +347,19 @@ def admin_view(page: ft.Page) -> ft.Container:
         section_title("01", "Users", "Roles and access take effect immediately."),
         users_column,
     ]
+    if can_moderate:
+        content_controls += [
+            divider(),
+            section_title(
+                "02", "Reports", "Resolve user reports filed by learners.",
+            ),
+            reports_column,
+        ]
     if can_backup:
         content_controls += [
             divider(),
             section_title(
-                "02", "Backup & restore",
+                "03" if can_moderate else "02", "Backup & restore",
                 "Backups are created in the user data folder.",
             ),
             primary_button(

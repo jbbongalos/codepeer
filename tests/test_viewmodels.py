@@ -104,7 +104,9 @@ def test_assessment_vm_includes_user_id_in_loaded_assessments(monkeypatch):
     save_assessment(conn, user_id, skill_id, 90)
     monkeypatch.setattr(viewmodels, "connect", lambda: conn)
 
-    vm = AssessmentViewModel(page=None)
+    from types import SimpleNamespace
+
+    vm = AssessmentViewModel(page=SimpleNamespace(current_user_id=user_id))
 
     assert next(iter(vm.assessments.values()))["user_id"] == user_id
 
