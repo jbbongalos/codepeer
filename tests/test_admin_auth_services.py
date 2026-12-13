@@ -10,6 +10,7 @@ from src.auth import hash_password
 from src.data.db import connect, create_schema
 from src.data.repository import add_user, get_user_by_id
 from src.security import audit, crypto
+from src.security.auth import get_session_user
 from src.security.rbac import PermissionDeniedError
 from src.services.admin_service import (
     add_skill,
@@ -95,6 +96,8 @@ def test_assign_role_and_set_active_gated_by_user_manage():
 
     with pytest.raises(PermissionDeniedError):
         assign_role(conn, student, target, "helper")
+    with pytest.raises(PermissionDeniedError):
+        assign_role(conn, student, student, "admin")
     assert assign_role(conn, admin, target, "helper") is True
     assert get_user_by_id(conn, target)["role"] == "helper"
 
@@ -104,6 +107,43 @@ def test_assign_role_and_set_active_gated_by_user_manage():
     assert get_user_by_id(conn, target)["active"] == 0
     assert set_user_active(conn, admin, target, True) is True
     assert audit.verify_chain(conn)
+
+
+def test_last_active_admin_cannot_be_demoted_or_deactivated():
+    conn = make_conn()
+    admin = make_user(conn, "admin@example.com", "admin")
+
+    with pytest.raises(ValueError, match="last active administrator"):
+        assign_role(conn, admin, admin, "student")
+    with pytest.raises(ValueError, match="own account"):
+        set_user_active(conn, admin, admin, False)
+
+    assert get_user_by_id(conn, admin)["role"] == "admin"
+    assert get_user_by_id(conn, admin)["active"] == 1
+    assert any(
+        event["action"] == "admin_guard_denied"
+        for event in audit.list_events(conn)
+    )
+    assert audit.verify_chain(conn)
+
+
+def test_admin_may_remove_an_admin_only_when_another_active_admin_remains():
+    conn = make_conn()
+    admin = make_user(conn, "admin@example.com", "admin")
+    second_admin = make_user(conn, "second@example.com", "admin")
+    student = make_user(conn, "student@example.com", "student")
+
+    assert assign_role(conn, admin, second_admin, "helper") is True
+    assert set_user_active(conn, admin, second_admin, False) is True
+
+    with pytest.raises(ValueError, match="own account"):
+        set_user_active(conn, admin, admin, False)
+    with pytest.raises(ValueError, match="last active administrator"):
+        assign_role(conn, admin, admin, "student")
+
+    assert get_user_by_id(conn, admin)["role"] == "admin"
+    assert get_user_by_id(conn, admin)["active"] == 1
+    assert get_user_by_id(conn, student)["role"] == "student"
 
 
 # --- admin_service: skills / assessments / reports -------------------------
@@ -436,4 +476,20 @@ def test_login_then_logout_revokes_session():
     assert logout_user(conn, user["id"], user["session_token"]) is True
     # Second logout with the revoked token fails closed.
     assert logout_user(conn, user["id"], user["session_token"]) is False
+
+
+def test_session_rejects_tampered_and_expired_tokens():
+    conn = make_conn()
+    created = register_account(conn, "Session User", "session@example.com", STRONG)
+    user = login_user(conn, "session@example.com", STRONG)
+
+    assert get_session_user(conn, created["id"], user["session_token"])
+    assert get_session_user(conn, created["id"], user["session_token"] + "x") is None
+
+    conn.execute(
+        "UPDATE users SET session_expires = datetime('now', '-1 hour') WHERE id = ?",
+        (created["id"],),
+    )
+    conn.commit()
+    assert get_session_user(conn, created["id"], user["session_token"]) is None
     assert audit.verify_chain(conn)

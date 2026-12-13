@@ -25,6 +25,10 @@ def test_peer_with_79_is_not_suggested():
     assert result == []
 
 
+def test_no_candidates_returns_empty_list():
+    assert suggest_peers(1, "Python loops", []) == []
+
+
 def test_inactive_peer_is_not_suggested():
     result = suggest_peers(1, "Python loops", [peer(2, 95, active=False)])
     assert result == []

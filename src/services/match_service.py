@@ -18,19 +18,24 @@ from typing import Any
 
 try:
     from src.data import repository
+    from src.services.match_states import (
+        VALID_STATUSES,
+        VALID_TRANSITIONS,
+        InvalidStateTransition,
+        transition_status,
+    )
     from src.services.validation import positive_id
 except ImportError:  # Running with src/ itself on sys.path
     from data import repository
+    from services.match_states import (
+        VALID_STATUSES,
+        VALID_TRANSITIONS,
+        InvalidStateTransition,
+        transition_status,
+    )
     from services.validation import positive_id
 
-VALID_STATUSES = ("Requested", "Accepted", "Declined", "Completed")
-
-TRANSITIONS: dict[str, set[str]] = {
-    "Requested": {"Accepted", "Declined"},
-    "Accepted": {"Completed"},
-    "Declined": {"Requested"},
-    "Completed": set(),
-}
+TRANSITIONS = VALID_TRANSITIONS
 
 
 class InvalidTransition(ValueError):
@@ -81,10 +86,10 @@ class MatchService:
         match = self.get(match_id)
         if new_status not in VALID_STATUSES:
             raise InvalidTransition(f"Unknown status {new_status!r}")
-        if new_status not in TRANSITIONS[match.status]:
-            raise InvalidTransition(
-                f"Invalid change from {match.status!r} to {new_status!r}"
-            )
+        try:
+            transition_status(match.status, new_status)
+        except InvalidStateTransition as exc:
+            raise InvalidTransition(str(exc)) from exc
         # Separation of duties: only the helper may accept a request.
         if new_status == "Accepted" and actor_id == match.learner_id:
             raise SeparationOfDutiesError(
@@ -176,8 +181,8 @@ def update_match_status_with_check(conn, match_id, new_status):
     if match is None:
         raise KeyError(f"Match {match_id} not found")
     current = match["status"]
-    if new_status not in TRANSITIONS.get(current, set()):
-        raise InvalidTransition(
-            f"Invalid change from {current!r} to {new_status!r}"
-        )
+    try:
+        transition_status(current, new_status)
+    except InvalidStateTransition as exc:
+        raise InvalidTransition(str(exc)) from exc
     return repository.update_match_status(conn, match_id, new_status)  

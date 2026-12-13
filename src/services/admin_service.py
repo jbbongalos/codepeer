@@ -47,7 +47,16 @@ def assign_role(conn, actor_id: int, target_id: int, role: str):
     require_permission(conn, actor_id, "user.manage")
     target_id = positive_id(target_id, "User ID")
     role = user_role(role)
-    changed = repository.set_user_role(conn, target_id, role)
+    _begin_admin_guard_transaction(conn)
+    try:
+        target = repository.get_user_by_id(conn, target_id)
+        if target and target["active"] and target["role"] == "admin" and role != "admin":
+            _require_another_active_admin(conn, target_id, actor_id)
+        changed = repository.set_user_role(conn, target_id, role)
+    except Exception:
+        if conn.in_transaction:
+            conn.rollback()
+        raise
     if changed:
         audit.log_event(conn, actor_id, "user_role_changed", "user", {"user_id": target_id, "role": role})
     return changed
@@ -61,10 +70,47 @@ def set_user_active(conn, actor_id: int, target_id: int, active: bool):
         active = boolean_value(active, "Account status")
     except TypeError as exc:
         raise ValueError(str(exc)) from exc
-    changed = repository.set_user_active(conn, target_id, active)
+    if actor_id == target_id and not active:
+        audit.log_event(
+            conn, actor_id, "admin_guard_denied", "user",
+            {"user_id": target_id, "reason": "self_deactivation"},
+        )
+        raise ValueError("Administrators cannot deactivate their own account.")
+
+    _begin_admin_guard_transaction(conn)
+    try:
+        target = repository.get_user_by_id(conn, target_id)
+        if target and target["active"] and target["role"] == "admin" and not active:
+            _require_another_active_admin(conn, target_id, actor_id)
+        changed = repository.set_user_active(conn, target_id, active)
+    except Exception:
+        if conn.in_transaction:
+            conn.rollback()
+        raise
     if changed:
         audit.log_event(conn, actor_id, "user_active_changed", "user", {"user_id": target_id, "active": bool(active)})
     return changed
+
+
+def _begin_admin_guard_transaction(conn):
+    """Serialize administrator-count checks with the guarded account update."""
+    if not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
+
+
+def _require_another_active_admin(conn, target_id: int, actor_id: int) -> None:
+    """Prevent demoting or disabling the final active administrator."""
+    count = conn.execute(
+        "SELECT COUNT(*) FROM users WHERE role = 'admin' AND active = 1 "
+        "AND id != ?",
+        (target_id,),
+    ).fetchone()[0]
+    if count < 1:
+        audit.log_event(
+            conn, actor_id, "admin_guard_denied", "user",
+            {"user_id": target_id, "reason": "last_active_admin"},
+        )
+        raise ValueError("The last active administrator cannot be removed.")
 
 
 def reset_password(conn, actor_id: int, target_id: int, new_password: str):

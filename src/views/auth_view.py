@@ -175,7 +175,14 @@ def auth_view(page: ft.Page, on_success: callable) -> ft.Container:
     """Return the Authentication (Sign In / Sign Up) screen."""
 
     compact = page.width is not None and page.width < 760
-    form_width = 312 if compact else 360
+    compact_card_width = (
+        max(240, min(312, (page.width or 360) - 2 * SPACE_MD))
+        if compact
+        else 440
+    )
+    form_width = (
+        compact_card_width - 2 * SPACE_LG - SPACE_MD if compact else 360
+    )
 
     # First run on an empty database: explicit administrator setup.
     # Regular sign-up (below) never grants admin.
@@ -248,7 +255,6 @@ def auth_view(page: ft.Page, on_success: callable) -> ft.Container:
     )
 
     su_terms = ft.Checkbox(
-        label="I agree to the Terms of Service and Privacy Policy",
         value=False,
         # fill_color is ControlStateValue[ColorValue] in Flet 0.86 — send a
         # proper per-state map instead of a bare string so the Dart client's
@@ -484,7 +490,19 @@ def auth_view(page: ft.Page, on_success: callable) -> ft.Container:
             su_password,
             su_confirm,
             ft.Container(
-                content=su_terms,
+                content=ft.Row(
+                    [
+                        su_terms,
+                        ft.Text(
+                            "I agree to the Terms of Service\nand Privacy Policy",
+                            size=12,
+                            color=_ds.TEXT_SECONDARY,
+                            width=form_width - 72,
+                        ),
+                    ],
+                    spacing=SPACE_XS,
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                ),
                 width=form_width,
                 padding=ft.Padding(SPACE_XS, SPACE_XS, SPACE_XS, SPACE_XS),
             ),
@@ -585,7 +603,7 @@ def auth_view(page: ft.Page, on_success: callable) -> ft.Container:
             horizontal_alignment=ft.CrossAxisAlignment.CENTER,
             scroll=ft.ScrollMode.ADAPTIVE,
         ),
-        width=312 if compact else 440,
+        width=compact_card_width,
         padding=(
             ft.Padding(SPACE_LG, SPACE_XL, SPACE_LG, SPACE_XL)
             if compact
@@ -730,7 +748,7 @@ def auth_view(page: ft.Page, on_success: callable) -> ft.Container:
             spacing=SPACE_LG,
             vertical_alignment=ft.CrossAxisAlignment.STRETCH,
         ),
-        width=860 if not compact else 440,
+        width=860 if not compact else compact_card_width,
         bgcolor=_ds.CANVAS,
     )
 

@@ -1,17 +1,18 @@
 # Software Requirements Specification (SRS) — CodePeer
 
-**System name:** CodePeer — Real-Time Skill Gap & Peer Matching Platform
+**System name:** CodePeer — Student Skill-Gap and Peer-Matching Platform
 **Version:** 1.0
-**Date:** 2026-12-08
+**Date:** 2026-12-13
 **Course:** CS 3110 — Software Engineering 1 (Capstone)
 
 ## 1. Introduction
 
 ### 1.1 Purpose
-This SRS describes the functional and non-functional requirements of CodePeer,
-a web-based platform that evaluates students' programming skills through coding
-assessments and matches students whose skills are weak with peers who are strong
-in the same skill.
+This SRS describes CodePeer, a local-first Flet desktop application that lets
+students record programming skill scores and find student peers who have strong
+scores in the same skill. Matching uses the latest local assessment data. This
+build does not provide cloud or Supabase synchronization; the project uses the
+combined-guide State Option workflow.
 
 ### 1.2 Scope
 CodePeer manages users, skills, assessments, peer matches, and reports. It
@@ -26,12 +27,14 @@ requests, and a summary of progress.
 ## 2. Overall Description
 
 ### 2.1 Product perspective
-Standalone Flet desktop application backed by SQLite. No external services
-required (State Option integration).
+Standalone Flet desktop application backed by SQLite in the OS user-data
+folder. No external services required (State Option integration).
 
 ### 2.2 User classes
-- Student (learner/helper)
+- Student (learner)
+- Helper (student peer)
 - Administrator
+- Auditor (read-only security oversight)
 
 ### 2.3 Operating environment
 Windows / macOS / Linux desktop; Python 3.12+ or packaged executable.
@@ -60,6 +63,12 @@ Windows / macOS / Linux desktop; Python 3.12+ or packaged executable.
 | FR-18 | The system shall allow reporting a user (creates an open report, blocking suggestions). |
 | FR-19 | The system shall show a summary of match counts by status. |
 | FR-20 | The system shall provide an About view showing app name, version, and team. |
+| FR-21 | The system shall create regular sign-ups with the least-privileged student role; administrator creation is an explicit first-run operation. |
+| FR-22 | The system shall enforce role permissions and record protected denials/actions in an integrity-checked audit log. |
+| FR-23 | The system shall support account deactivation, reactivation, and role assignment only through authorized administration; it shall protect the last active administrator. |
+| FR-24 | The system shall expire and revoke sessions and reject stale, tampered, or expired session credentials. |
+| FR-25 | The system shall protect email fields and database backups at rest and reject invalid restore input without replacing live data. |
+| FR-26 | The system shall validate user inputs, including email, password, role, match status, and 0–100 assessment scores, in service code. |
 
 ## 4. Use Cases
 
@@ -83,38 +92,30 @@ Postcondition: summary displayed.
 
 ## 5. Non-Functional Requirements
 
-- NFR-01 Performance: UI must not freeze during DB operations.
-- NFR-02 Usability: usable at 360 px and 1280 px widths.
-- NFR-03 Security: passwords hashed with bcrypt; no secrets in code.
-- NFR-04 Reliability: no traceback shown to user; errors logged to file.
-- NFR-05 Maintainability: MVVM; ruff clean; >= 15 pytest tests.
-- NFR-06 Portability: runs as standalone executable without Python.
+- NFR-01 Performance: database interactions should not freeze the UI; performance target requires measurement on the target machine.
+- NFR-02 Usability: target layouts are 360 px and 1280 px; mobile-width verification remains pending.
+- NFR-03 Security: bcrypt password hashes, permissions enforced by services, encryption of confidential fields/backups, and no committed secrets.
+- NFR-04 Reliability: invalid backup must not replace live data; valid restore and rejected restore are evidenced in `docs/evidence/`.
+- NFR-05 Maintainability: layered MVVM, automated tests, and Ruff; `check_layers.py` currently reports no violations.
+- NFR-06 Portability: source checkout runs on Python 3.12+; packaged standalone executable has not been verified in this evidence set.
 
 ## 6. Requirements Traceability Matrix (RTM)
 
 | Req ID | Design element | Test |
 |--------|----------------|------|
-| FR-01 | users table, add_user | test_repository |
-| FR-02 | auth_view, verify_password | test_auth |
-| FR-03 | auth.py bcrypt | test_auth |
-| FR-04 | save_assessment | test_repository |
-| FR-05 | SQLite db.py | test_repository |
-| FR-06 | list_assessments | test_repository |
-| FR-07 | suggest_peers | test_matching |
-| FR-08 | suggest_peers sort | test_matching |
-| FR-09 | weakest_skill | test_matching |
-| FR-10 | add_match | test_repository |
-| FR-11 | create_request (self check) | test_match_service |
-| FR-12 | change_status Accepted/Declined | test_match_service |
-| FR-13 | separation of duties | test_match_service |
-| FR-14 | change_status Completed | test_match_service |
-| FR-15 | Declined -> Requested | test_match_service |
-| FR-16 | undo | test_match_service |
-| FR-17 | list_matches | test_repository |
-| FR-18 | get_blocked_ids, reports | test_repository |
-| FR-19 | summary_view | (manual) |
-| FR-20 | about_view | test_smoke |
+| FR-01–03 | Registration and login | `tests/test_auth_service.py`, `tests/test_security_backend.py`, `tests/test_admin_auth_services.py` |
+| FR-04–06 | Assessment validation/persistence/reads | `tests/test_repository.py`, `tests/test_service_input_validation.py`, `tests/test_admin_auth_services.py` |
+| FR-07–09 | Peer suggestion and weakest-skill ranking | `tests/test_matching.py`, `tests/test_viewmodels.py`, `tests/test_service_input_validation.py` |
+| FR-10–17 | Match request, transitions, ownership, undo and reads | `tests/test_repository.py`, `tests/test_match_service.py`, `tests/test_authz_matrix.py`, `tests/test_viewmodels.py` |
+| FR-18–20 | Reporting, summary, About | `tests/test_admin_auth_services.py`; manual UI evidence/UAT still required for rendered views |
+| FR-21–24 | First admin, RBAC, administration, session | `tests/test_admin_auth_services.py`, `tests/test_authz_matrix.py`, `tests/test_security_backend.py` |
+| FR-25 | Encryption, backup/restore | `tests/test_authz_matrix.py`, `tests/test_admin_auth_services.py`, `tests/test_service_input_validation.py`, `docs/evidence/` |
+| FR-26 | Service-side validation | `tests/test_auth_service.py`, `tests/test_service_input_validation.py` |
 
-## 7. Deferred requirements
+## 7. Open verification items
 
-None at this time.
+- Three-participant UAT and role-based live demonstration.
+- Python 3.12 local verification and latest GitHub Actions green run.
+- Mobile-width screenshot/check and standalone packaged-executable check (packaging is tracked separately by the team).
+- Bandit/pip-audit outputs and peer-run IAS penetration-test results.
+- Final privacy notice/retention review by the instructor or institution.
