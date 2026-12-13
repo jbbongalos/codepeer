@@ -27,15 +27,13 @@ else:
         register_user,
     )
 
+from utils import design_system as _ds
 from utils.design_system import (
     ANIM_FADE_IN,
     BLUE_50,
     BLUE_400,
     BLUE_600,
     BLUE_800,
-    BORDER_SUBTLE,
-    CANVAS,
-    CARD,
     CODE_ACCENT,
     CODE_COMMENT,
     CODE_FN,
@@ -50,8 +48,6 @@ from utils.design_system import (
     SPACE_XL,
     SPACE_XS,
     TEXT_ON_DARK_DIM,
-    TEXT_PRIMARY,
-    TEXT_TERTIARY,
     busy_state,
     code_window,
     create_text_field,
@@ -153,12 +149,12 @@ def _first_run_admin_view(page, on_success, form_width) -> ft.Column:
         controls=[
             ft.Container(height=SPACE_2XL),
             eyebrow("// first run", color=BLUE_600),
-            text_headline_large("Create administrator", color=TEXT_PRIMARY),
+            text_headline_large("Create administrator", color=_ds.TEXT_PRIMARY),
             text_body_medium(
                 "No accounts exist yet. Create the administrator account "
                 "to set up CodePeer. Regular sign-up afterwards always "
                 "creates a student account.",
-                color=TEXT_TERTIARY,
+                color=_ds.TEXT_TERTIARY,
             ),
             ft.Container(height=SPACE_MD),
             name_field,
@@ -391,7 +387,7 @@ def auth_view(page: ft.Page, on_success: callable) -> ft.Container:
     si_busy = ft.Row(
         controls=[
             loading_indicator(size=18),
-            ft.Text("Signing in...", size=12, color=TEXT_TERTIARY),
+            ft.Text("Signing in...", size=12, color=_ds.TEXT_TERTIARY),
         ],
         visible=False,
         alignment=ft.MainAxisAlignment.CENTER,
@@ -408,7 +404,7 @@ def auth_view(page: ft.Page, on_success: callable) -> ft.Container:
     su_busy = ft.Row(
         controls=[
             loading_indicator(size=18),
-            ft.Text("Creating account...", size=12, color=TEXT_TERTIARY),
+            ft.Text("Creating account...", size=12, color=_ds.TEXT_TERTIARY),
         ],
         visible=False,
         alignment=ft.MainAxisAlignment.CENTER,
@@ -419,10 +415,10 @@ def auth_view(page: ft.Page, on_success: callable) -> ft.Container:
     sign_in_col = ft.Column(
         controls=[
             eyebrow("// welcome back", color=BLUE_600),
-            text_headline_large("Welcome back", color=TEXT_PRIMARY),
+            text_headline_large("Welcome back", color=_ds.TEXT_PRIMARY),
             text_body_medium(
                 "Sign in to continue your pair session",
-                color=TEXT_TERTIARY,
+                color=_ds.TEXT_TERTIARY,
             ),
             ft.Container(height=SPACE_MD),
             si_email,
@@ -433,12 +429,12 @@ def auth_view(page: ft.Page, on_success: callable) -> ft.Container:
                         ft.Text(
                             "Peer-supported learning",
                             size=12,
-                            color=TEXT_TERTIARY,
+                            color=_ds.TEXT_TERTIARY,
                         ),
                         ft.Icon(
                             ft.Icons.SHIELD_OUTLINED,
                             size=16,
-                            color=TEXT_TERTIARY,
+                            color=_ds.TEXT_TERTIARY,
                         ),
                     ],
                     alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
@@ -452,7 +448,7 @@ def auth_view(page: ft.Page, on_success: callable) -> ft.Container:
             ft.Text(
                 "Demo: demo.alice@codepeer.dev",
                 size=11,
-                color=TEXT_TERTIARY,
+                color=_ds.TEXT_TERTIARY,
                 text_align=ft.TextAlign.CENTER,
                 width=form_width,
                 visible=demo_available,
@@ -462,7 +458,7 @@ def auth_view(page: ft.Page, on_success: callable) -> ft.Container:
                     ft.Text(
                         "Don't have an account?",
                         size=13,
-                        color=TEXT_TERTIARY,
+                        color=_ds.TEXT_TERTIARY,
                     ),
                     link_to_sign_up,
                 ],
@@ -477,10 +473,10 @@ def auth_view(page: ft.Page, on_success: callable) -> ft.Container:
     sign_up_col = ft.Column(
         controls=[
             eyebrow("// join codepeer", color=BLUE_600),
-            text_headline_large("Create your account", color=TEXT_PRIMARY),
+            text_headline_large("Create your account", color=_ds.TEXT_PRIMARY),
             text_body_medium(
                 "Join CodePeer and start learning together",
-                color=TEXT_TERTIARY,
+                color=_ds.TEXT_TERTIARY,
             ),
             ft.Container(height=SPACE_SM),
             su_name,
@@ -499,7 +495,7 @@ def auth_view(page: ft.Page, on_success: callable) -> ft.Container:
                     ft.Text(
                         "Already have an account?",
                         size=13,
-                        color=TEXT_TERTIARY,
+                        color=_ds.TEXT_TERTIARY,
                     ),
                     link_to_sign_in,
                 ],
@@ -533,7 +529,7 @@ def auth_view(page: ft.Page, on_success: callable) -> ft.Container:
         content=ft.Text(
             "Sign Up",
             size=14,
-            color=TEXT_TERTIARY,
+            color=_ds.TEXT_TERTIARY,
             weight=ft.FontWeight.W_500,
             text_align=ft.TextAlign.CENTER,
         ),
@@ -548,7 +544,7 @@ def auth_view(page: ft.Page, on_success: callable) -> ft.Container:
     seg_row = ft.Container(
         content=ft.Row([seg_sign_in, seg_sign_up], spacing=SPACE_XS),
         bgcolor=BLUE_50,
-        border=ft.Border.all(1, BORDER_SUBTLE),
+        border=ft.Border.all(1, _ds.BORDER_SUBTLE),
         border_radius=RADIUS_FULL,
         padding=SPACE_XS,
         width=form_width,
@@ -558,11 +554,11 @@ def auth_view(page: ft.Page, on_success: callable) -> ft.Container:
     def paint_segment(active_is_sign_in: bool):
         seg_sign_in.bgcolor = BLUE_800 if active_is_sign_in else None
         seg_sign_in.content.color = (
-            "#FFFFFF" if active_is_sign_in else TEXT_TERTIARY
+            "#FFFFFF" if active_is_sign_in else _ds.TEXT_TERTIARY
         )
         seg_sign_up.bgcolor = None if active_is_sign_in else BLUE_800
         seg_sign_up.content.color = (
-            TEXT_TERTIARY if active_is_sign_in else "#FFFFFF"
+            _ds.TEXT_TERTIARY if active_is_sign_in else "#FFFFFF"
         )
 
     def show_sign_in(e):
@@ -595,8 +591,8 @@ def auth_view(page: ft.Page, on_success: callable) -> ft.Container:
             if compact
             else ft.Padding(SPACE_XL, SPACE_2XL, SPACE_XL, SPACE_2XL)
         ),
-        bgcolor=CARD,
-        border=ft.Border.all(1, BORDER_SUBTLE),
+        bgcolor=_ds.CARD,
+        border=ft.Border.all(1, _ds.BORDER_SUBTLE),
         border_radius=RADIUS_XL,
         shadow=hard_shadow(6, "26"),
     )
@@ -735,7 +731,7 @@ def auth_view(page: ft.Page, on_success: callable) -> ft.Container:
             vertical_alignment=ft.CrossAxisAlignment.STRETCH,
         ),
         width=860 if not compact else 440,
-        bgcolor=CANVAS,
+        bgcolor=_ds.CANVAS,
     )
 
     return ft.Container(
@@ -743,5 +739,5 @@ def auth_view(page: ft.Page, on_success: callable) -> ft.Container:
         alignment=ft.Alignment(0, 0),
         expand=True,
         padding=SPACE_MD if compact else SPACE_XL,
-        bgcolor=CANVAS,
+        bgcolor=_ds.CANVAS,
     )

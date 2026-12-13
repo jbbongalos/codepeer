@@ -2,6 +2,7 @@
 
 import flet as ft
 
+from utils import design_system as _ds
 from utils.design_system import (
     BLUE_50,
     BLUE_200,
@@ -17,7 +18,6 @@ from utils.design_system import (
     SPACE_XL,
     SPACE_XS,
     TEXT_ON_DARK_DIM,
-    TEXT_TERTIARY,
     WEIGHT_BOLD,
     avatar,
     busy_state,
@@ -339,7 +339,7 @@ def matching_view(page: ft.Page) -> ft.Container:
                         mono(
                             "QUICK SKILLS",
                             size=10,
-                            color=TEXT_TERTIARY,
+                            color=_ds.TEXT_TERTIARY,
                             weight=WEIGHT_BOLD,
                         ),
                         *[_quick_chip(skill) for skill in QUICK_SKILLS],
@@ -377,7 +377,7 @@ def matching_view(page: ft.Page) -> ft.Container:
                     spacing=SPACE_MD,
                     vertical_alignment=ft.CrossAxisAlignment.CENTER,
                 ),
-                *[mono(tip, size=11, color=TEXT_TERTIARY) for tip in TIPS],
+                *[mono(tip, size=11, color=_ds.TEXT_TERTIARY) for tip in TIPS],
             ],
             spacing=SPACE_SM,
         )

@@ -187,6 +187,30 @@ def update_user(
     return False
 
 
+def get_user_preferences(conn: sqlite3.Connection, user_id: int) -> dict:
+    """Return a user's saved preferences, with defaults when unset."""
+    row = conn.execute(
+        "SELECT theme, compact_layout FROM user_preferences WHERE user_id = ?",
+        (user_id,),
+    ).fetchone()
+    if row:
+        return dict(row)
+    return {"theme": "light", "compact_layout": 0}
+
+
+def set_user_theme(conn: sqlite3.Connection, user_id: int, theme: str) -> bool:
+    """Save a user's theme preference (light/dark)."""
+    conn.execute(
+        "INSERT INTO user_preferences (user_id, theme, updated_at) "
+        "VALUES (?, ?, datetime('now')) "
+        "ON CONFLICT(user_id) DO UPDATE SET "
+        "theme = excluded.theme, updated_at = datetime('now')",
+        (user_id, theme),
+    )
+    conn.commit()
+    return True
+
+
 def deactivate_user(conn: sqlite3.Connection, user_id: int) -> bool:
     """Deactivate a user. Returns True if updated."""
     return update_user(conn, user_id, active=0)

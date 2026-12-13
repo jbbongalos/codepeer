@@ -388,6 +388,42 @@ def test_backup_file_is_encrypted_at_rest(tmp_path):
     conn.close()
 
 
+def test_theme_preference_roundtrip():
+    from src.services.auth_service import (
+        get_theme_preference,
+        set_theme_preference,
+    )
+
+    conn = make_conn()
+    user = make_user(conn, "stu@example.com", "student")
+    assert get_theme_preference(conn, user) == "light"  # default
+    assert set_theme_preference(conn, user, "dark") == "dark"
+    assert get_theme_preference(conn, user) == "dark"
+    assert set_theme_preference(conn, user, "light") == "light"
+    with pytest.raises(ValueError):
+        set_theme_preference(conn, user, "solarized")
+    with pytest.raises(PermissionError):
+        set_theme_preference(conn, None, "dark")
+
+
+def test_design_system_set_theme_switches_role_colors():
+    import flet as ft
+
+    from src.utils import design_system as ds
+
+    try:
+        ds.set_theme(True)
+        assert ds.CARD == ds._DARK_THEME["CARD"]
+        assert ds.TEXT_PRIMARY == ds._DARK_THEME["TEXT_PRIMARY"]
+        card = ds.card(ft.Text("x"))
+        assert card.bgcolor == ds._DARK_THEME["CARD"]
+        title = ds.text_title_large("Hi")
+        assert title.color == ds._DARK_THEME["TEXT_PRIMARY"]
+    finally:
+        ds.set_theme(False)
+    assert ds.CARD == ds._LIGHT_THEME["CARD"]
+
+
 def test_login_then_logout_revokes_session():
     conn = make_conn()
     register_account(conn, "First", "first@example.com", STRONG)

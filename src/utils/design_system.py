@@ -49,6 +49,43 @@ BORDER_STRONG = BLUE_600  # focused / emphasised outline
 
 SHADOW_COLOR = BLUE_800
 
+# Runtime-switchable role palette (light/dark). set_theme() mutates the
+# role globals above; helpers resolve them at call time, and views refer
+# to them through this module so a rebuilt view picks up the new theme.
+_LIGHT_THEME = {
+    "CANVAS": BLUE_50,
+    "CARD": WHITE,
+    "CARD_ALT": "#FBF9F4",
+    "TEXT_PRIMARY": BLUE_800,
+    "TEXT_SECONDARY": BLUE_600,
+    "TEXT_TERTIARY": BLUE_400,
+    "TEXT_DISABLED": BLUE_200,
+    "BORDER_SUBTLE": "#A3B7CA59",
+    "BORDER": BLUE_200,
+    "BORDER_STRONG": BLUE_600,
+    "SHADOW_COLOR": BLUE_800,
+}
+
+_DARK_THEME = {
+    "CANVAS": "#0E1E33",
+    "CARD": "#1B3352",
+    "CARD_ALT": "#233E63",
+    "TEXT_PRIMARY": "#F2F6FB",
+    "TEXT_SECONDARY": "#C3D4E6",
+    "TEXT_TERTIARY": "#93A9C2",
+    "TEXT_DISABLED": "#6E86A0",
+    "BORDER_SUBTLE": "#33506E59",
+    "BORDER": "#33506E",
+    "BORDER_STRONG": "#7593AF",
+    "SHADOW_COLOR": "#050D18",
+}
+
+
+def set_theme(dark: bool) -> None:
+    """Switch every role color to the dark or light palette."""
+    palette = _DARK_THEME if dark else _LIGHT_THEME
+    globals().update(palette)
+
 # Semantic status colours (match workflow). Completed borrows the ramp;
 # the other three stay traffic colours because they must read instantly.
 CORAL = "#FF6B57"
@@ -236,7 +273,8 @@ def eyebrow(text, color=BLUE_600):
     )
 
 
-def mono(text, size=12, color=TEXT_TERTIARY, weight=WEIGHT_MEDIUM, **kw):
+def mono(text, size=12, color=None, weight=WEIGHT_MEDIUM, **kw):
+    color = color or TEXT_TERTIARY
     return ft.Text(
         text,
         size=size,
@@ -247,38 +285,44 @@ def mono(text, size=12, color=TEXT_TERTIARY, weight=WEIGHT_MEDIUM, **kw):
     )
 
 
-def text_headline_large(text, color=TEXT_PRIMARY):
+def text_headline_large(text, color=None):
     return ft.Text(
-        text, size=TEXT_HEADLINE_LARGE, weight=WEIGHT_BOLD, color=color
+        text, size=TEXT_HEADLINE_LARGE, weight=WEIGHT_BOLD,
+        color=color or TEXT_PRIMARY,
     )
 
 
-def text_headline_medium(text, color=TEXT_PRIMARY):
+def text_headline_medium(text, color=None):
     return ft.Text(
-        text, size=TEXT_HEADLINE_MEDIUM, weight=WEIGHT_SEMIBOLD, color=color
+        text, size=TEXT_HEADLINE_MEDIUM, weight=WEIGHT_SEMIBOLD,
+        color=color or TEXT_PRIMARY,
     )
 
 
-def text_headline_small(text, color=TEXT_PRIMARY):
+def text_headline_small(text, color=None):
     return ft.Text(
-        text, size=TEXT_HEADLINE_SMALL, weight=WEIGHT_SEMIBOLD, color=color
+        text, size=TEXT_HEADLINE_SMALL, weight=WEIGHT_SEMIBOLD,
+        color=color or TEXT_PRIMARY,
     )
 
 
-def text_title_large(text, color=TEXT_PRIMARY):
+def text_title_large(text, color=None):
     return ft.Text(
-        text, size=TEXT_TITLE_LARGE, weight=WEIGHT_SEMIBOLD, color=color
+        text, size=TEXT_TITLE_LARGE, weight=WEIGHT_SEMIBOLD,
+        color=color or TEXT_PRIMARY,
     )
 
 
-def text_title_medium(text, color=TEXT_SECONDARY):
+def text_title_medium(text, color=None):
     return ft.Text(
-        text, size=TEXT_TITLE_MEDIUM, weight=WEIGHT_MEDIUM, color=color
+        text, size=TEXT_TITLE_MEDIUM, weight=WEIGHT_MEDIUM,
+        color=color or TEXT_SECONDARY,
     )
 
 
-def text_body_medium(text, color=TEXT_SECONDARY):
+def text_body_medium(text, color=None):
     # Line height belongs in TextStyle; Text(height=) is a pixel height.
+    color = color or TEXT_SECONDARY
     return ft.Text(
         text,
         style=ft.TextStyle(
@@ -290,7 +334,8 @@ def text_body_medium(text, color=TEXT_SECONDARY):
     )
 
 
-def text_body_small(text, color=TEXT_TERTIARY):
+def text_body_small(text, color=None):
+    color = color or TEXT_TERTIARY
     return ft.Text(
         text,
         style=ft.TextStyle(
@@ -302,14 +347,15 @@ def text_body_small(text, color=TEXT_TERTIARY):
     )
 
 
-def text_display_small(text, color=TEXT_PRIMARY):
+def text_display_small(text, color=None):
     return ft.Text(
-        text, size=TEXT_DISPLAY_SMALL, weight=WEIGHT_BOLD, color=color
+        text, size=TEXT_DISPLAY_SMALL, weight=WEIGHT_BOLD,
+        color=color or TEXT_PRIMARY,
     )
 
 
-def text_mono(text, size=TEXT_BODY_SMALL, color=TEXT_SECONDARY):
-    return mono(text, size=size, color=color)
+def text_mono(text, size=TEXT_BODY_SMALL, color=None):
+    return mono(text, size=size, color=color or TEXT_SECONDARY)
 
 
 # =============================================================================
@@ -325,13 +371,15 @@ def page_layout(content, padding=SPACE_XL):
 def card(
     content,
     padding=SPACE_LG,
-    bgcolor=CARD,
+    bgcolor=None,
     expand=False,
     on_click=None,
     col=None,
-    border_color=BORDER_SUBTLE,
+    border_color=None,
 ):
-    """White paper card: hairline border + soft lift, rounded like sheet."""
+    """Raised card surface: hairline border + soft lift, rounded like sheet."""
+    bgcolor = bgcolor or CARD
+    border_color = border_color or BORDER_SUBTLE
     return ft.Container(
         content=content,
         padding=padding,

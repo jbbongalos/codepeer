@@ -2,12 +2,11 @@
 
 import flet as ft
 
+from utils import design_system as _ds
 from utils.design_system import (
     BLUE_50,
     BLUE_600,
     BLUE_800,
-    BORDER,
-    CARD,
     CORAL_DARK,
     RADIUS_FULL,
     RADIUS_MD,
@@ -16,8 +15,6 @@ from utils.design_system import (
     SPACE_SM,
     SPACE_XL,
     SPACE_XS,
-    TEXT_PRIMARY,
-    TEXT_TERTIARY,
     WEIGHT_BOLD,
     avatar,
     busy_state,
@@ -166,13 +163,13 @@ def matches_view(page: ft.Page) -> ft.Container:
                                 mono(
                                     "MATCH ID:",
                                     size=11,
-                                    color=TEXT_TERTIARY,
+                                    color=_ds.TEXT_TERTIARY,
                                 ),
                                 ft.Text(
                                     str(match["id"]),
                                     size=13,
                                     weight=ft.FontWeight.W_500,
-                                    color=TEXT_PRIMARY,
+                                    color=_ds.TEXT_PRIMARY,
                                 ),
                             ],
                             spacing=SPACE_SM,
@@ -182,13 +179,13 @@ def matches_view(page: ft.Page) -> ft.Container:
                                 mono(
                                     "LEARNER:",
                                     size=11,
-                                    color=TEXT_TERTIARY,
+                                    color=_ds.TEXT_TERTIARY,
                                 ),
                                 ft.Text(
                                     match["learner_name"],
                                     size=13,
                                     weight=ft.FontWeight.W_500,
-                                    color=TEXT_PRIMARY,
+                                    color=_ds.TEXT_PRIMARY,
                                 ),
                             ],
                             spacing=SPACE_SM,
@@ -198,13 +195,13 @@ def matches_view(page: ft.Page) -> ft.Container:
                                 mono(
                                     "HELPER:",
                                     size=11,
-                                    color=TEXT_TERTIARY,
+                                    color=_ds.TEXT_TERTIARY,
                                 ),
                                 ft.Text(
                                     match["helper_name"],
                                     size=13,
                                     weight=ft.FontWeight.W_500,
-                                    color=TEXT_PRIMARY,
+                                    color=_ds.TEXT_PRIMARY,
                                 ),
                             ],
                             spacing=SPACE_SM,
@@ -214,7 +211,7 @@ def matches_view(page: ft.Page) -> ft.Container:
                                 mono(
                                     "SKILL:",
                                     size=11,
-                                    color=TEXT_TERTIARY,
+                                    color=_ds.TEXT_TERTIARY,
                                 ),
                                 ft.Text(
                                     str(
@@ -223,7 +220,7 @@ def matches_view(page: ft.Page) -> ft.Container:
                                     ),
                                     size=13,
                                     weight=ft.FontWeight.W_500,
-                                    color=TEXT_PRIMARY,
+                                    color=_ds.TEXT_PRIMARY,
                                 ),
                             ],
                             spacing=SPACE_SM,
@@ -233,7 +230,7 @@ def matches_view(page: ft.Page) -> ft.Container:
                                 mono(
                                     "STATUS:",
                                     size=11,
-                                    color=TEXT_TERTIARY,
+                                    color=_ds.TEXT_TERTIARY,
                                 ),
                                 status_pill(match["status"]),
                             ],
@@ -325,7 +322,7 @@ def matches_view(page: ft.Page) -> ft.Container:
                             ft.Icon(
                                 ft.Icons.ARROW_FORWARD,
                                 size=18,
-                                color=TEXT_TERTIARY,
+                                color=_ds.TEXT_TERTIARY,
                             ),
                             avatar(
                                 helper_name,
@@ -370,7 +367,7 @@ def matches_view(page: ft.Page) -> ft.Container:
                             mono(
                                 "STATUS",
                                 size=10,
-                                color=TEXT_TERTIARY,
+                                color=_ds.TEXT_TERTIARY,
                                 weight=WEIGHT_BOLD,
                             ),
                             ft.Dropdown(
@@ -380,8 +377,8 @@ def matches_view(page: ft.Page) -> ft.Container:
                                 ],
                                 on_select=on_status_change,
                                 width=160,
-                                bgcolor=CARD,
-                                border_color=BORDER,
+                                bgcolor=_ds.CARD,
+                                border_color=_ds.BORDER,
                                 focused_border_color=BLUE_600,
                                 border_radius=RADIUS_MD,
                                 border_width=1.5,
