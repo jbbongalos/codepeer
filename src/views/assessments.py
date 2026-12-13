@@ -39,6 +39,11 @@ from utils.design_system import (
 )
 from viewmodels import AssessmentViewModel, SkillsViewModel
 
+try:
+    from services.validation import assessment_score_text
+except ImportError:
+    from src.services.validation import assessment_score_text
+
 
 def assessments_view(page: ft.Page) -> ft.Container:
     """Return the Assessments screen: your scores, recorded by you."""
@@ -231,16 +236,17 @@ def assessments_view(page: ft.Page) -> ft.Container:
         page.update()
 
     def _on_score_change(e):
-        raw = (score_input.value or "").strip()
         try:
-            value = int(raw)
+            value = assessment_score_text(e.control.value or "")
         except ValueError:
-            score_readout.value = raw or "0"
+            # Do not clamp invalid text through the slider. Updating the slider
+            # here can emit a second change event and replace the user's raw
+            # input (for example 101) with 100 before Save is clicked.
+            score_readout.value = (e.control.value or "").strip() or "0"
             page.update()
             return
-        clamped = max(0, min(100, value))
-        score_slider.value = clamped
-        score_readout.value = str(clamped)
+        score_slider.value = value
+        score_readout.value = str(value)
         page.update()
 
     score_slider.on_change = _on_slider_change
@@ -257,9 +263,7 @@ def assessments_view(page: ft.Page) -> ft.Container:
             return
 
         try:
-            score = int(score_text)
-            if score < 0 or score > 100:
-                raise ValueError("Score must be between 0 and 100")
+            score = assessment_score_text(score_text)
         except ValueError:
             snack = get_snackbar_style("Score must be a number between 0 and 100")
             page.show_dialog(snack)

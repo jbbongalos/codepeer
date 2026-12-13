@@ -41,20 +41,14 @@ try:
         get_match_for_actor,
         list_matches_for_actor,
     )
-    from services.db_match_service import (
-        change_status as service_change_status,
-    )
-    from services.db_match_service import undo_status as service_undo_status
+    from services.match_commands import ChangeMatchStatusCommand
 except ModuleNotFoundError:
     from src.services.db_match_service import (
         SeparationOfDutiesError,
         get_match_for_actor,
         list_matches_for_actor,
     )
-    from src.services.db_match_service import (
-        change_status as service_change_status,
-    )
-    from src.services.db_match_service import undo_status as service_undo_status
+    from src.services.match_commands import ChangeMatchStatusCommand
 
 STATUSES = ["Requested", "Accepted", "Declined", "Completed"]
 
@@ -77,23 +71,25 @@ def matches_view(page: ft.Page) -> ft.Container:
     finally:
         conn.close()
 
-    state = {"filter": "All", "last_match_id": None, "last_prev_status": None}
+    state = {"filter": "All", "last_command": None}
 
     def _apply_status_change(match_id: int, new_status: str):
         """Change a match status through the permission-checked service."""
+        command = ChangeMatchStatusCommand(match_id, new_status, user_id)
         conn = connect()
         try:
             create_schema(conn)
-            service_change_status(conn, match_id, new_status, user_id)
+            command.execute(conn)
         finally:
             conn.close()
+        return command
 
-    def _undo_match_status(match_id: int, prior_status: str):
+    def _undo_match_status(command: ChangeMatchStatusCommand):
         """Undo a status change through the permission-checked service."""
         conn = connect()
         try:
             create_schema(conn)
-            service_undo_status(conn, match_id, prior_status, user_id)
+            command.undo(conn)
         finally:
             conn.close()
 
@@ -103,9 +99,8 @@ def matches_view(page: ft.Page) -> ft.Container:
         Goes through the service layer, which re-checks that the actor
         is a match party holding the permission for the restored state.
         """
-        mid = state["last_match_id"]
-        prev = state["last_prev_status"]
-        if mid is None or prev is None:
+        command = state["last_command"]
+        if command is None or command.prior_status is None:
             snack = get_snackbar_style(
                 "Nothing to undo yet — change a status first."
             )
@@ -114,7 +109,7 @@ def matches_view(page: ft.Page) -> ft.Container:
             return
         try:
             with busy_state(page, e.control):
-                _undo_match_status(mid, prev)
+                _undo_match_status(command)
         except (SeparationOfDutiesError, ValueError, KeyError) as exc:
             snack = get_snackbar_style(str(exc), CORAL_DARK)
             page.show_dialog(snack)
@@ -128,11 +123,12 @@ def matches_view(page: ft.Page) -> ft.Container:
             page.show_dialog(snack)
             page.update()
             return
+        mid = command.match_id
+        prev = command.prior_status
         for m in matches:
             if m.get("id") == mid:
                 m["status"] = prev
-        state["last_match_id"] = None
-        state["last_prev_status"] = None
+        state["last_command"] = None
         snack = get_snackbar_style(
             f"Undone — match #{mid} restored to {prev}.", BLUE_600
         )
@@ -265,9 +261,8 @@ def matches_view(page: ft.Page) -> ft.Container:
                 # The service layer enforces transitions, permissions,
                 # separation of duties, and writes the audit entry.
                 with busy_state(page, e.control):
-                    _apply_status_change(mid, new_status)
-                state["last_match_id"] = mid
-                state["last_prev_status"] = curr
+                    command = _apply_status_change(mid, new_status)
+                state["last_command"] = command
                 m["status"] = new_status
                 snack = get_snackbar_style(
                     f"Status updated to {new_status}"
@@ -292,7 +287,8 @@ def matches_view(page: ft.Page) -> ft.Container:
         def on_action(e, mid=match_id, curr=status):
             _on_action(e, mid, curr)
 
-        if state["last_match_id"] == match_id:
+        last_command = state["last_command"]
+        if last_command is not None and last_command.match_id == match_id:
             # This card was just changed — offer a real rollback.
             action_button = primary_button(
                 "Undo",

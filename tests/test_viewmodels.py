@@ -190,3 +190,118 @@ def test_request_match_rejects_self_and_unknown_skill(monkeypatch, tmp_path):
         vm.request_match(ana, ana, "Python")
     with pytest.raises(ValueError, match="Unknown skill"):
         vm.request_match(ana, _ben, "Rust")
+
+
+def test_assessment_vm_reads_own_assessments_and_creates_score(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    from src.data.db import connect as real_connect
+    from src.data.repository import list_assessments
+
+    db_file, ana, _ben = _seed_vm_conn(monkeypatch, tmp_path)
+    vm = AssessmentViewModel(page=SimpleNamespace(current_user_id=ana))
+
+    assert len(vm.get_user_assessments(ana)) == 1
+    assessment_id = vm.create_assessment(ana, "Python", 70)
+    assert assessment_id > 0
+
+    conn = real_connect(db_file)
+    try:
+        assert len(list_assessments(conn, ana)) == 2
+    finally:
+        conn.close()
+
+
+def test_assessment_vm_denies_other_users_assessment(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    _db_file, ana, ben = _seed_vm_conn(monkeypatch, tmp_path)
+    vm = AssessmentViewModel(page=SimpleNamespace(current_user_id=ana))
+
+    assert vm.get_user_assessments(ben) == []
+
+
+def test_assessment_vm_denies_unknown_skill_for_student(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    _db_file, ana, _ben = _seed_vm_conn(monkeypatch, tmp_path)
+    vm = AssessmentViewModel(page=SimpleNamespace(current_user_id=ana))
+
+    with pytest.raises(ValueError, match="Unknown skill"):
+        vm.create_assessment(ana, "Rust", 60)
+
+
+def test_skills_and_users_viewmodels_load_authorized_data(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    from src.viewmodels import SkillsViewModel, UsersViewModel
+
+    _db_file, ana, _ben = _seed_vm_conn(monkeypatch, tmp_path)
+    page = SimpleNamespace(current_user_id=ana)
+
+    skills = SkillsViewModel(page)
+    users = UsersViewModel(page)
+
+    assert skills.get_skills() == ["Python"]
+    assert list(skills.skills) == ["Python"]
+    assert len(users.get_users()) == 2
+    assert len(users.users) == 2
+    assert "password_hash" not in next(iter(users.users.values()))
+
+
+def test_skills_and_users_viewmodels_fail_closed_without_session(monkeypatch, tmp_path):
+    from src.viewmodels import SkillsViewModel, UsersViewModel
+
+    _seed_vm_conn(monkeypatch, tmp_path)
+
+    skills = SkillsViewModel(page=None)
+    users = UsersViewModel(page=None)
+
+    assert skills.get_skills() == []
+    assert skills.skills == {}
+    assert users.get_users() == []
+    assert users.users == {}
+
+
+def test_assessment_vm_load_fails_closed_without_session(monkeypatch, tmp_path):
+    _seed_vm_conn(monkeypatch, tmp_path)
+
+    vm = AssessmentViewModel(page=None)
+
+    assert vm.assessments == {}
+    assert vm.users == {}
+    assert vm.skills == {}
+    assert vm.blocked_ids == frozenset()
+
+
+def test_matching_vm_returns_named_candidates_and_honors_block_list(
+    monkeypatch, tmp_path
+):
+    from types import SimpleNamespace
+
+    _db_file, ana, ben = _seed_vm_conn(monkeypatch, tmp_path)
+    vm = MatchingViewModel(page=SimpleNamespace(current_user_id=ana))
+
+    result = vm.find_peers(ana, "Python", blocked_ids=frozenset())
+
+    assert len(result) == 1
+    assert result[0]["user_id"] == ben
+    assert result[0]["display_name"] == "Ben"
+    assert vm.blocked_ids == frozenset()
+    assert vm.find_peers(ana, "Python", blocked_ids=frozenset({ben})) == []
+
+
+def test_matching_vm_returns_empty_for_actor_without_peer_permission(
+    monkeypatch, tmp_path
+):
+    from src.data.db import connect as real_connect
+    from src.data.repository import add_user
+
+    db_file = str(tmp_path / "auditor.db")
+    conn = real_connect(db_file)
+    auditor = add_user(conn, "Auditor", "auditor@example.com", "hash", role="auditor")
+    conn.close()
+    monkeypatch.setattr(viewmodels, "connect", lambda: real_connect(db_file))
+    vm = MatchingViewModel(page=None)
+
+    assert vm.find_peers(auditor, "Python") == []

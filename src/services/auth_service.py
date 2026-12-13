@@ -1,6 +1,7 @@
 """Application services for account registration and session lifecycle."""
 
 import secrets
+from abc import ABC, abstractmethod
 
 if __package__ == "src.services":
     from src.auth import hash_password
@@ -87,25 +88,57 @@ def _create_account(conn, display_name, email, password, role):
     }
 
 
-def create_first_admin(conn, display_name: str, email: str, password: str) -> dict:
-    """Create the administrator on a truly empty database (first run only).
+class AccountCreator(ABC):
+    """Factory Method base defining the secure account-creation workflow."""
 
-    This is the explicit setup step shown before any account exists;
-    regular sign-up never grants admin, and once any account exists
-    this refuses to run.
-    """
-    if has_registered_users(conn):
-        raise RegistrationError("An administrator has already been created.")
-    return _create_account(conn, display_name, email, password, role="admin")
+    def create(self, conn, display_name: str, email: str, password: str) -> dict:
+        """Apply creator-specific gates, then create the fixed-role account."""
+        self.validate_creation_context(conn)
+        return _create_account(
+            conn,
+            display_name,
+            email,
+            password,
+            role=self.account_role,
+        )
+
+    @property
+    @abstractmethod
+    def account_role(self) -> str:
+        """Role assigned by this creator."""
+
+    def validate_creation_context(self, conn) -> None:
+        """Optional policy gate applied before account creation."""
+
+
+class StudentAccountCreator(AccountCreator):
+    """Factory for least-privileged self-registered student accounts."""
+
+    @property
+    def account_role(self) -> str:
+        return "student"
+
+
+class FirstAdminAccountCreator(AccountCreator):
+    """Factory available only during first-run setup on an empty database."""
+
+    @property
+    def account_role(self) -> str:
+        return "admin"
+
+    def validate_creation_context(self, conn) -> None:
+        if has_registered_users(conn):
+            raise RegistrationError("An administrator has already been created.")
+
+
+def create_first_admin(conn, display_name: str, email: str, password: str) -> dict:
+    """Create the administrator on an empty database (first run only)."""
+    return FirstAdminAccountCreator().create(conn, display_name, email, password)
 
 
 def register_account(conn, display_name: str, email: str, password: str) -> dict:
-    """Register a regular student account.
-
-    Sign-up always receives the least-privileged student role; admin
-    promotion is done by an existing administrator.
-    """
-    return _create_account(conn, display_name, email, password, role="student")
+    """Register a regular student account; public sign-up grants no admin role."""
+    return StudentAccountCreator().create(conn, display_name, email, password)
 
 
 def register_user(conn, display_name: str, email: str, password: str) -> dict:
