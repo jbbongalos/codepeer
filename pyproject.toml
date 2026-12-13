@@ -5,14 +5,14 @@ description = "Student-to-student skill gap and peer matching platform"
 requires-python = ">=3.12"
 dependencies = [
     "flet==0.86.5",
-    "flet-desktop==0.86.5",
-    "flet-cli==0.86.5",
     "bcrypt==5.0.0",
     "cryptography==48.0.0",
 ]
 
 [project.optional-dependencies]
 dev = [
+    "flet-desktop==0.86.5",
+    "flet-cli==0.86.5",
     "pytest==9.2.0",
     "pytest-cov==7.1.0",
     "ruff==0.17.7",
