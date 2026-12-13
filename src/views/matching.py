@@ -210,60 +210,74 @@ def matching_view(page: ft.Page) -> ft.Container:
             visible=False,
         )
 
+        # Identity row, then actions row: stacking keeps the card
+        # within phone widths instead of overflowing the Row.
         return card(
-            ft.Row(
+            ft.Column(
                 controls=[
-                    mono(
-                        f"#{index + 1}",
-                        size=13,
-                        color=BLUE_600,
-                        weight=WEIGHT_BOLD,
-                    ),
-                    avatar(display_name, size=48, bg=bg, fg=fg),
-                    ft.Column(
+                    ft.Row(
                         controls=[
-                            ft.Row(
+                            mono(
+                                f"#{index + 1}",
+                                size=13,
+                                color=BLUE_600,
+                                weight=WEIGHT_BOLD,
+                            ),
+                            avatar(display_name, size=48, bg=bg, fg=fg),
+                            ft.Column(
                                 controls=[
-                                    text_title_large(display_name),
-                                    chip(
-                                        suggestion.get("skill_name", ""),
-                                        bg=BLUE_50,
-                                        fg=BLUE_800,
-                                        icon=ft.Icons.PSYCHOLOGY,
+                                    ft.Row(
+                                        controls=[
+                                            text_title_large(display_name),
+                                            chip(
+                                                suggestion.get("skill_name", ""),
+                                                bg=BLUE_50,
+                                                fg=BLUE_800,
+                                                icon=ft.Icons.PSYCHOLOGY,
+                                            ),
+                                        ],
+                                        spacing=SPACE_SM,
+                                        vertical_alignment=(
+                                            ft.CrossAxisAlignment.CENTER
+                                        ),
+                                        wrap=True,
+                                    ),
+                                    ft.Row(
+                                        controls=[
+                                            score_bar(score),
+                                            score_badge(score),
+                                        ],
+                                        spacing=SPACE_MD,
+                                        vertical_alignment=(
+                                            ft.CrossAxisAlignment.CENTER
+                                        ),
                                     ),
                                 ],
-                                spacing=SPACE_SM,
-                                vertical_alignment=(
-                                    ft.CrossAxisAlignment.CENTER
-                                ),
+                                spacing=SPACE_XS,
+                                expand=True,
                             ),
-                            ft.Row(
-                                controls=[
-                                    score_bar(score),
-                                    score_badge(score),
-                                ],
-                                spacing=SPACE_MD,
-                                vertical_alignment=(
-                                    ft.CrossAxisAlignment.CENTER
+                        ],
+                        spacing=SPACE_MD,
+                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                    ),
+                    ft.Row(
+                        controls=[
+                            request_btn,
+                            request_busy,
+                            secondary_button(
+                                "Report",
+                                icon=ft.Icons.FLAG,
+                                height=40,
+                                on_click=lambda e, mid=mentor_id, name=display_name: (
+                                    _report_dialog(mid, name)
                                 ),
                             ),
                         ],
-                        spacing=SPACE_XS,
-                        expand=True,
-                    ),
-                    request_btn,
-                    request_busy,
-                    secondary_button(
-                        "Report",
-                        icon=ft.Icons.FLAG,
-                        height=40,
-                        on_click=lambda e, mid=mentor_id, name=display_name: (
-                            _report_dialog(mid, name)
-                        ),
+                        spacing=SPACE_MD,
+                        wrap=True,
                     ),
                 ],
                 spacing=SPACE_MD,
-                vertical_alignment=ft.CrossAxisAlignment.CENTER,
             )
         )
 

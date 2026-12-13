@@ -198,37 +198,51 @@ def admin_view(page: ft.Page) -> ft.Container:
             ):
                 _render_users()
 
-        return ft.Row(
+        # Two stacked rows so nothing overflows at phone widths: identity
+        # on the first line, controls (role/status/password) on the second.
+        return ft.Column(
             controls=[
-                avatar(user["display_name"]),
-                ft.Column(
+                ft.Row(
                     controls=[
-                        ft.Text(
-                            user["display_name"], size=14,
-                            weight=ft.FontWeight.W_600,
+                        avatar(user["display_name"]),
+                        ft.Column(
+                            controls=[
+                                ft.Text(
+                                    user["display_name"], size=14,
+                                    weight=ft.FontWeight.W_600,
+                                ),
+                                text_body_small(
+                                    f"{user['email']} · "
+                                    f"{'active' if active else 'inactive'}"
+                                ),
+                            ],
+                            spacing=2,
+                            expand=True,
                         ),
-                        text_body_small(
-                            f"{user['email']} · {'active' if active else 'inactive'}"
+                        chip(user["role"]),
+                    ],
+                    spacing=SPACE_SM,
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                ),
+                ft.Row(
+                    controls=[
+                        role_dropdown,
+                        secondary_button(
+                            "Deactivate" if active else "Activate",
+                            height=40,
+                            on_click=toggle_active,
+                        ),
+                        secondary_button(
+                            "Reset password",
+                            height=40,
+                            on_click=lambda e, u=user: _reset_password_dialog(u),
                         ),
                     ],
-                    spacing=2,
-                    expand=True,
-                ),
-                chip(user["role"]),
-                role_dropdown,
-                secondary_button(
-                    "Deactivate" if active else "Activate",
-                    height=40,
-                    on_click=toggle_active,
-                ),
-                secondary_button(
-                    "Reset password",
-                    height=40,
-                    on_click=lambda e, u=user: _reset_password_dialog(u),
+                    spacing=SPACE_SM,
+                    wrap=True,
                 ),
             ],
             spacing=SPACE_SM,
-            vertical_alignment=ft.CrossAxisAlignment.CENTER,
         )
 
     def _render_users():

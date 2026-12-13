@@ -474,6 +474,9 @@ def main(page: ft.Page):
                 logout()
                 return
             nav_handler["index"] = index
+            mobile_nav = nav_handler.get("mobile_nav")
+            if mobile_nav is not None:
+                mobile_nav.selected_index = min(4, index)
             try:
                 content_box.content = VIEWS[index](page)
             except (RuntimeError, ValueError, TypeError):
@@ -517,25 +520,74 @@ def main(page: ft.Page):
         is_mobile = page.width is not None and page.width < 700
         sidebar_box = None
 
+        def show_more_menu():
+            """Overflow menu for secondary sections on mobile.
+
+            The bottom bar keeps the four primary destinations; the
+            remaining sections live here so tap targets stay usable
+            at phone widths (9 destinations would squeeze to ~40px).
+            """
+            items = []
+            for idx, (icon, label, _slug) in enumerate(NAV_ITEMS):
+                if idx < 4:
+                    continue
+                items.append(
+                    ft.ListTile(
+                        leading=ft.Icon(icon, color=BLUE_600),
+                        title=ft.Text(label),
+                        on_click=lambda e, i=idx: (
+                            page.pop_dialog(),
+                            switch_view(i),
+                        ),
+                    )
+                )
+            page.show_dialog(
+                ft.AlertDialog(
+                    title=ft.Text("More"),
+                    content=ft.Column(controls=items, tight=True),
+                )
+            )
+            page.update()
+
+        def on_mobile_nav(e):
+            idx = e.control.selected_index
+            if idx >= 4:
+                show_more_menu()
+                e.control.selected_index = (
+                    min(4, nav_handler["index"])
+                )
+                page.update()
+            else:
+                switch_view(idx)
+
         if is_mobile:
+            mobile_destinations = [
+                ft.NavigationBarDestination(
+                    icon=ft.Icon(icon, size=22, color="#A3B7CA"),
+                    selected_icon=ft.Icon(icon, size=22, color=BLUE_800),
+                    label=label,
+                )
+                for icon, label, _slug in NAV_ITEMS[:4]
+            ]
+            mobile_destinations.append(
+                ft.NavigationBarDestination(
+                    icon=ft.Icon(ft.Icons.MORE_HORIZ, size=22, color="#A3B7CA"),
+                    selected_icon=ft.Icon(
+                        ft.Icons.MORE_HORIZ, size=22, color=BLUE_800
+                    ),
+                    label="More",
+                )
+            )
             nav = ft.NavigationBar(
-                selected_index=0,
+                selected_index=(
+                    min(4, nav_handler["index"])
+                ),
                 bgcolor=BLUE_800,
                 indicator_color=BLUE_50,
-                destinations=[
-                    ft.NavigationBarDestination(
-                        icon=ft.Icon(icon, size=22, color="#A3B7CA"),
-                        selected_icon=ft.Icon(
-                            icon, size=22, color=BLUE_800
-                        ),
-                        label=label,
-                    )
-                    for icon, label, _slug in NAV_ITEMS
-                ],
-                on_change=lambda e: switch_view(
-                    e.control.selected_index
-                ),
+                destinations=mobile_destinations,
+                on_change=on_mobile_nav,
             )
+            nav_handler["mobile_nav"] = nav
             page.add(
                 ft.Column(
                     [topbar(show_user=False, show_logout=True), content_box, nav],
