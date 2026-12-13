@@ -143,13 +143,15 @@ def test_weakest_skill_in_assessment_vm():
 
 def _seed_vm_conn(monkeypatch, tmp_path):
     from src.data.db import connect as real_connect
-    from src.data.repository import add_skill, add_user
+    from src.data.repository import add_skill, add_user, save_assessment
 
     db_file = str(tmp_path / "test.db")
     conn = real_connect(db_file)
     ana = add_user(conn, "Ana", "ana@example.com", "password-hash")
     ben = add_user(conn, "Ben", "ben@example.com", "password-hash")
-    add_skill(conn, "Python")
+    skill_id = add_skill(conn, "Python")
+    save_assessment(conn, ana, skill_id, 45)
+    save_assessment(conn, ben, skill_id, 90)
     conn.close()
     # Each connect() must yield a fresh connection (ViewModels close theirs).
     monkeypatch.setattr(viewmodels, "connect", lambda: real_connect(db_file))

@@ -73,8 +73,17 @@ def add_skill(conn: sqlite3.Connection, name: str) -> int:
 
 def get_skill_id(conn: sqlite3.Connection, name: str) -> int | None:
     """Return the id of a skill by name, or None if it does not exist."""
-    row = conn.execute("SELECT id FROM skills WHERE name = ?", (name,)).fetchone()
+    row = conn.execute(
+        "SELECT id FROM skills WHERE lower(name) = lower(?)", (name,)
+    ).fetchone()
     return row["id"] if row else None
+
+
+def skill_exists(conn: sqlite3.Connection, skill_id: int) -> bool:
+    """Return whether a skill identifier exists."""
+    return conn.execute(
+        "SELECT 1 FROM skills WHERE id = ?", (skill_id,)
+    ).fetchone() is not None
 
 
 def list_skills(conn: sqlite3.Connection) -> list[str]:
@@ -218,19 +227,61 @@ def list_assessments(conn: sqlite3.Connection, user_id: int) -> list[dict]:
 
 
 def get_candidates(conn: sqlite3.Connection, skill_name: str) -> list[dict]:
-    """Return every user's score in one skill, with the active flag.
+    """Return the latest score of each eligible student/helper in a skill.
 
     The matching rule in viewmodels/matching.py decides who is eligible.
     """
     rows = conn.execute(
-        "SELECT u.id AS user_id, s.name AS skill_name, a.score, u.active "
-        "FROM assessments a "
-        "JOIN users u ON u.id = a.user_id "
-        "JOIN skills s ON s.id = a.skill_id "
-        "WHERE s.name = ?",
+        "WITH ranked_assessments AS ("
+        "SELECT a.user_id, a.skill_id, a.score, a.taken_at, a.id, "
+        "ROW_NUMBER() OVER (PARTITION BY a.user_id, a.skill_id "
+        "ORDER BY a.taken_at DESC, a.id DESC) AS row_num "
+        "FROM assessments a) "
+        "SELECT u.id AS user_id, s.name AS skill_name, ra.score, u.active "
+        "FROM ranked_assessments ra "
+        "JOIN users u ON u.id = ra.user_id "
+        "JOIN skills s ON s.id = ra.skill_id "
+        "WHERE s.name = ? AND ra.row_num = 1 "
+        "AND u.role IN ('student', 'helper')",
         (skill_name,),
     ).fetchall()
     return [dict(row) for row in rows]
+
+
+def has_qualifying_assessment(
+    conn: sqlite3.Connection, user_id: int, skill_id: int, minimum_score: int
+) -> bool:
+    """Return whether a user has a score at/above the helper threshold."""
+    row = conn.execute(
+        "SELECT 1 FROM assessments WHERE user_id = ? AND skill_id = ? "
+        "AND score >= ? LIMIT 1",
+        (user_id, skill_id, minimum_score),
+    ).fetchone()
+    return row is not None
+
+
+def get_latest_assessment_score(
+    conn: sqlite3.Connection, user_id: int, skill_id: int
+) -> int | None:
+    """Return the latest score for a user's skill, or None when unassessed."""
+    row = conn.execute(
+        "SELECT score FROM assessments WHERE user_id = ? AND skill_id = ? "
+        "ORDER BY taken_at DESC, id DESC LIMIT 1",
+        (user_id, skill_id),
+    ).fetchone()
+    return int(row["score"]) if row else None
+
+
+def has_active_match_request(
+    conn: sqlite3.Connection, learner_id: int, helper_id: int, skill_id: int
+) -> bool:
+    """Return whether this pair already has an open request for the skill."""
+    row = conn.execute(
+        "SELECT 1 FROM matches WHERE learner_id = ? AND helper_id = ? "
+        "AND skill_id = ? AND status IN ('Requested', 'Accepted') LIMIT 1",
+        (learner_id, helper_id, skill_id),
+    ).fetchone()
+    return row is not None
 
 
 def get_blocked_ids(conn: sqlite3.Connection) -> frozenset[int]:
