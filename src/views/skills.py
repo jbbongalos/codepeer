@@ -42,13 +42,7 @@ logger = logging.getLogger(__name__)
 
 
 def _actor_permissions(page) -> frozenset:
-    """Return the signed-in actor's current permissions, read from the DB.
-
-    Used only to decide which manager controls to *show*. The service
-    layer re-checks the same permissions on every action, so hiding a
-    button is a convenience, not the control.
-    Fails closed (no buttons) when there is no session.
-    """
+    """Return the signed-in actor's current permissions, read from the DB."""
     actor_id = getattr(page, "current_user_id", None)
     if not actor_id:
         return frozenset()
@@ -218,10 +212,6 @@ def skills_view(page: ft.Page) -> ft.Container:
     # Initial data load
     _refresh_skills_view(page, assessment_vm, skills_vm)
 
-    # Manage buttons — manager actions are for permitted roles only:
-    # Add User needs user.create (admin), Add Skill needs skill.create
-    # (helper/admin). Normal students see neither button. The service
-    # layer still enforces both permissions if a dialog were invoked.
     permissions = _actor_permissions(page)
     manage_controls = []
 
@@ -251,14 +241,9 @@ def skills_view(page: ft.Page) -> ft.Container:
             )
         )
 
-    # Section numbers are assigned dynamically: when the Manage card is
-    # hidden (no manager permission), Skill library becomes 01 instead
-    # of starting at 02.
     library_no = "02" if manage_controls else "01"
     recent_no = "03" if manage_controls else "02"
 
-    # Manage row card — omitted entirely for actors with neither
-    # manager permission (normal students/helpers-auditors as applicable).
     manage_card = (
         card(
             ft.Column(
@@ -390,9 +375,6 @@ def _add_user_dialog(page: ft.Page, assessment_vm, skills_vm, refresh_fn):
             conn = connect()
             try:
                 create_schema(conn)
-                # Permission-checked service: only actors with
-                # user.create may add accounts; password policy and audit
-                # are enforced there, not in this view.
                 create_user(
                     conn,
                     getattr(page, "current_user_id", None),
@@ -477,8 +459,6 @@ def _add_skill_dialog(page: ft.Page, assessment_vm, skills_vm, refresh_fn):
             conn = connect()
             try:
                 create_schema(conn)
-                # Permission-checked service (skill.create);
-                # a duplicate name raises IntegrityError, caught below.
                 gated_add_skill(
                     conn,
                     getattr(page, "current_user_id", None),

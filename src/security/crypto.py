@@ -60,16 +60,10 @@ def _database_exists(db_path=None) -> bool:
 
 
 def _database_has_data(db_path=None) -> bool:
-    """Return True when the DB holds data that keys actually protect.
+    """True when the DB holds encrypted fields or audit rows.
 
-    That means any Fernet-encrypted field (users.email_encrypted) or any
-    audit-log row. Two legacy cases therefore still count as first run
-    and may safely generate keys:
-    - a just-created schema-only database (first-run probe), and
-    - a pre-encryption database with plaintext users but no encrypted
-      fields and no audit rows yet (nothing would be orphaned).
-    Once encrypted data or audit entries exist, a missing key fails
-    closed. Unreadable DB -> assume protected data (fail closed).
+    Empty and pre-encryption databases can still generate keys;
+    unreadable databases are treated as protected.
     """
     if db_path and db_path != ":memory:":
         path = Path(db_path)

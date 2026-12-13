@@ -1,5 +1,7 @@
 """About view showing app name, version, team, and courses."""
 
+from pathlib import Path
+
 import flet as ft
 
 from app_info import APP_NAME, APP_VERSION
@@ -31,14 +33,53 @@ from utils.design_system import (
 )
 
 
+def _member_portrait(member, bg, fg, size=56):
+    """Circular member photo when a photo file exists, else initials."""
+    filename = member.get("photo")
+    if filename:
+        here = Path(__file__).resolve().parent
+        candidates = [
+            here.parent / "assets" / "team" / filename,
+            here.parents[1] / "assets" / "team" / filename,
+        ]
+        for path in candidates:
+            try:
+                if path.is_file():
+                    return ft.Image(
+                        src=path.read_bytes(),
+                        width=size,
+                        height=size,
+                        fit=ft.BoxFit.COVER,
+                        border_radius=size / 2,
+                        anti_alias=True,
+                    )
+            except OSError:
+                continue
+    return avatar(member["name"], size=size, bg=bg, fg=fg)
+
+
 def about_view(page: ft.Page) -> ft.Container:
     """Return the About screen with app name, version, team, and courses."""
 
-    # Team members
+    # Team members. "photo" files live in assets/team/ (src/assets/team/
+    # for packaged builds, assets/team/ when running from the project
+    # root); members without a photo file keep the initials avatar.
     team_members = [
-        {"name": "Jake Laurence Pontanal", "role": "Frontend Developer"},
-        {"name": "Joshua Benedict Bongalos", "role": "Backend / Database Developer"},
-        {"name": "Kurt Hearick Mangente", "role": "Integration / Packaging Developer"},
+        {
+            "name": "Jake Laurence Pontanal",
+            "role": "Frontend Developer",
+            "photo": "jake.jpg",
+        },
+        {
+            "name": "Joshua Benedict Bongalos",
+            "role": "Backend / Database Developer",
+            "photo": "joshua.jpg",
+        },
+        {
+            "name": "Kurt Hearick Mangente",
+            "role": "Integration / Packaging Developer",
+            "photo": "kurt.jpg",
+        },
     ]
 
     # Courses
@@ -46,6 +87,10 @@ def about_view(page: ft.Page) -> ft.Container:
         {
             "code": "CCCS 106",
             "name": "Application Development and Emerging Technologies",
+        },
+        {
+            "code": "CS 319",
+            "name": "Information Assurance and Security",
         },
         {"code": "CS 3110", "name": "Software Engineering 1"},
     ]
@@ -59,6 +104,7 @@ def about_view(page: ft.Page) -> ft.Container:
     course_accents = [
         (BLUE_50, BLUE_600),
         (BLUE_50, BLUE_800),
+        (BLUE_50, BLUE_600),
     ]
 
     stack = ["Python", "Flet", "SQLite", "bcrypt"]
@@ -129,7 +175,7 @@ def about_view(page: ft.Page) -> ft.Container:
             card(
                 ft.Column(
                     controls=[
-                        avatar(member["name"], size=56, bg=bg, fg=fg),
+                        _member_portrait(member, bg, fg),
                         ft.Text(
                             member["name"],
                             size=16,

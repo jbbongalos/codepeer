@@ -1,6 +1,7 @@
 import os
 import sqlite3
 import sys
+from pathlib import Path
 
 import flet as ft
 
@@ -85,15 +86,21 @@ def main(page: ft.Page):
         ]
         conn.close()
         logger.info("Database schema ready. Tables: %s", tables)
-        # First run: no accounts exist, so the
-        # sign-up view bootstraps the first account as administrator with a
-        # user-chosen password -- there is no default password. Fictional
-        # demo data is created only from source via scripts/seed_demo.py,
-        # never automatically by the packaged app.
     except (sqlite3.Error, OSError, RuntimeError) as exc:
         logger.error("Schema setup failed: %s", exc)
 
     page.title = APP_NAME
+    try:
+        _here = Path(__file__).resolve().parent
+        for _icon in (
+            _here / "assets" / "icon.ico",
+            _here / "src" / "assets" / "icon.ico",
+        ):
+            if _icon.is_file():
+                page.window.icon = str(_icon)
+                break
+    except (OSError, AttributeError, ValueError):
+        pass
     page.theme_mode = ft.ThemeMode.LIGHT
     page.padding = 0
     page.bgcolor = CANVAS
@@ -202,8 +209,6 @@ def main(page: ft.Page):
             finally:
                 conn.close()
         apply_theme(dark)
-        # Rebuild the shell (topbar/sidebar) and restore the current tab
-        # so theme-aware surfaces pick up the new palette.
         build_main_app()
         if nav_handler["index"]:
             nav_handler["fn"](nav_handler["index"])
@@ -323,9 +328,6 @@ def main(page: ft.Page):
                 ft.Container(height=26),
                 mono("// WORKSPACE", size=10, color="#A3B7CA"),
                 ft.Container(height=10),
-                # Scrollable nav region: with 9 items the list can exceed
-                # short windows; the profile/footer stay pinned below
-                # instead of being pushed off-screen.
                 ft.Container(
                     expand=True,
                     content=ft.Column(

@@ -44,7 +44,6 @@ except ImportError:
 
 def summary_view(page: ft.Page) -> ft.Container:
     """Show counts of matches by status for the current user."""
-    # Fail closed: never fall back to user 1 when there is no session.
     user_id = getattr(page, "current_user_id", None)
 
     counts = {"Requested": 0, "Accepted": 0, "Declined": 0, "Completed": 0}

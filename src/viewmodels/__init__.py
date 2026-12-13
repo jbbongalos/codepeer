@@ -166,7 +166,7 @@ class AssessmentViewModel(ViewModelBase):
 
         eligible = []
         for c in candidates:
-            if c["skill_name"] != skill_name:
+            if c["skill_name"].lower() != skill_name.lower():
                 continue
             if c["score"] < self.MIN_SCORE:
                 continue
@@ -237,7 +237,7 @@ class MatchingViewModel(AssessmentViewModel):
             for existing in list_matches_for_actor(conn, learner_id, learner_id):
                 if (
                     existing["helper_id"] == helper_id
-                    and existing.get("skill_name") == skill_name
+                    and existing.get("skill_name", "").lower() == skill_name.lower()
                     and existing["status"] in ("Requested", "Accepted")
                 ):
                     raise ValueError(

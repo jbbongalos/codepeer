@@ -41,11 +41,7 @@ def has_registered_users(conn) -> bool:
 
 
 def _create_account(conn, display_name, email, password, role):
-    """Validate, encrypt, and insert an account with the given role.
-
-    Input validation, password rules, and field encryption are enforced
-    here so callers cannot bypass them.
-    """
+    """Validate, encrypt, and insert an account with the given role."""
     try:
         name = validate_display_name(display_name)
         address = email_address(email)

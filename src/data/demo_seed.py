@@ -49,9 +49,6 @@ DEMO_USERS = [
     ("Dan Kim", "demo.dan@codepeer.dev"),
 ]
 
-# No default demo password exists in source:
-# seed_demo() requires a caller-supplied password, e.g. the interactive
-# prompt in scripts/seed_demo.py. The packaged app never seeds demo data.
 DEMO_SKILLS = ["Python", "SQL", "Git", "JavaScript"]
 
 # email -> [(skill, score), ...]  (80+ = eligible mentor in that skill)
@@ -110,7 +107,6 @@ def seed_demo(db_path: str | None = None, password: str | None = None) -> dict:
     problems = validate_password(password)
     if problems:
         raise ValueError(problems[0])
-    # Demo accounts get the same encrypted-email copy as real registrations.
     fernet = crypto.get_fernet(crypto.load_keys(db_path))
     conn = connect(db_path)
     try:

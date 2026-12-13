@@ -344,7 +344,7 @@ def get_candidates(conn: sqlite3.Connection, skill_name: str) -> list[dict]:
         "FROM ranked_assessments ra "
         "JOIN users u ON u.id = ra.user_id "
         "JOIN skills s ON s.id = ra.skill_id "
-        "WHERE s.name = ? AND ra.row_num = 1 "
+        "WHERE lower(s.name) = lower(?) AND ra.row_num = 1 "
         "AND u.role IN ('student', 'helper')",
         (skill_name,),
     ).fetchall()

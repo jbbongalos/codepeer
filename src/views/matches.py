@@ -63,7 +63,6 @@ def matches_view(page: ft.Page) -> ft.Container:
     """Return the My Matches screen."""
     from data.db import connect, create_schema
 
-    # Fail closed: never fall back to user 1 when there is no session.
     user_id = getattr(page, "current_user_id", None)
 
     # Fetch matches involving this user
@@ -73,7 +72,7 @@ def matches_view(page: ft.Page) -> ft.Container:
         try:
             matches = list_matches_for_actor(conn, user_id, user_id)
         except PermissionError:
-            matches = []  # fail closed: no session / no permission
+            matches = []
     finally:
         conn.close()
 

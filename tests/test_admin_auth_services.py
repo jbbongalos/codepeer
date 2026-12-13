@@ -419,6 +419,10 @@ def test_design_system_set_theme_switches_role_colors():
         assert card.bgcolor == ds._DARK_THEME["CARD"]
         title = ds.text_title_large("Hi")
         assert title.color == ds._DARK_THEME["TEXT_PRIMARY"]
+        # Dropdown fill/text follow the theme (no white-on-white text).
+        dropdown = ds.create_dropdown(label="Skill", hint_text="Select")
+        assert dropdown.fill_color == ds._DARK_THEME["CARD"]
+        assert dropdown.color == ds._DARK_THEME["TEXT_PRIMARY"]
     finally:
         ds.set_theme(False)
     assert ds.CARD == ds._LIGHT_THEME["CARD"]

@@ -1,10 +1,4 @@
-"""Permission-checked read operations for views and ViewModels.
-
-Reads go through the same service gate as writes: the actor must hold a
-permission that covers the data being loaded, permissions are read fresh
-from the database, and returned user rows are sanitized (no password
-hashes, session tokens, or encrypted-email fields; emails masked).
-"""
+"""Permission-checked read operations for views and ViewModels."""
 
 import logging
 

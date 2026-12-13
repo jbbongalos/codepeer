@@ -16,6 +16,7 @@ competency: under 60 coral, 60+ BLUE_600, 80+ BLUE_800 (the mentor bar).
 """
 
 from contextlib import contextmanager
+from pathlib import Path
 
 import flet as ft
 
@@ -429,8 +430,45 @@ def icon_box(icon, bg, fg, size=44, icon_size=22, radius=RADIUS_MD):
     )
 
 
+_ICON_DATA = None  # None=not loaded yet, False=missing, bytes=image data
+
+
+def _load_icon_data():
+    """Load the app icon PNG bytes once (packaged or dev asset location)."""
+    global _ICON_DATA
+    if _ICON_DATA is not None:
+        return _ICON_DATA
+    here = Path(__file__).resolve().parent
+    for candidate in (
+        here.parent / "assets" / "icon.png",
+        here.parents[1] / "assets" / "icon.png",
+    ):
+        try:
+            if candidate.is_file():
+                _ICON_DATA = candidate.read_bytes()
+                return _ICON_DATA
+        except OSError:
+            continue
+    _ICON_DATA = False
+    return _ICON_DATA
+
+
 def logo_mark(size=44, font_size=15):
-    """The </> brand tile used in the sidebar, auth, and about hero."""
+    """Brand tile used in the sidebar, auth, and about hero.
+
+    Shows the app icon image when present; falls back to the drawn
+    </> tile when the icon file is missing.
+    """
+    data = _load_icon_data()
+    if data:
+        return ft.Image(
+            src=data,
+            width=size,
+            height=size,
+            fit=ft.BoxFit.COVER,
+            border_radius=RADIUS_MD,
+            anti_alias=True,
+        )
     return ft.Container(
         content=ft.Text(
             "</>",
@@ -898,13 +936,13 @@ def get_input_style(width=None, filled=True):
         "color": TEXT_PRIMARY,
         "label_style": ft.TextStyle(
             size=11,
-            color="#476F95",
+            color=TEXT_TERTIARY,
             weight=WEIGHT_BOLD,
             font_family=FONT_MONO,
         ),
         "hint_style": ft.TextStyle(
             size=TEXT_BODY_MEDIUM,
-            color="#7593AF",
+            color=TEXT_TERTIARY,
             weight=WEIGHT_REGULAR,
         ),
         "cursor_color": BLUE_600,
@@ -925,8 +963,8 @@ def create_text_field(label, hint_text=None, width=None, prefix_icon=None, **kw)
 
 def create_dropdown(label, hint_text=None, width=None, options=None, **kw):
     # Flutter hides the hint behind the floating label until focus, which
-    # reads as "blank field". Fold the label into the hint and fill the
-    # field white so the initial text is always visible (even on ink).
+    # reads as "blank field". Fold the label into the hint so the
+    # initial text is always visible (even on ink).
     if label and hint_text:
         effective_hint = f"{label} — {hint_text}"
     else:
@@ -937,7 +975,9 @@ def create_dropdown(label, hint_text=None, width=None, options=None, **kw):
         width=width,
         options=options or [],
         filled=True,
-        fill_color="#FFFFFF",
+        # Themed fill (was hardcoded white, which made the light
+        # dark-mode text invisible on the field).
+        fill_color=CARD,
         bgcolor=CARD,
         border_color=BORDER,
         focused_border_color=BLUE_600,
@@ -951,17 +991,17 @@ def create_dropdown(label, hint_text=None, width=None, options=None, **kw):
         color=TEXT_PRIMARY,
         text_style=ft.TextStyle(
             size=TEXT_BODY_MEDIUM,
-            color="#194A7A",
+            color=TEXT_PRIMARY,
             weight=WEIGHT_MEDIUM,
         ),
         hint_style=ft.TextStyle(
             size=TEXT_BODY_MEDIUM,
-            color="#476F95",
+            color=TEXT_TERTIARY,
             weight=WEIGHT_MEDIUM,
         ),
         label_style=ft.TextStyle(
             size=11,
-            color="#476F95",
+            color=TEXT_TERTIARY,
             weight=WEIGHT_BOLD,
             font_family=FONT_MONO,
         ),
