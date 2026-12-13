@@ -1,6 +1,7 @@
 import os
 import sqlite3
 import sys
+from pathlib import Path
 
 import flet as ft
 
@@ -94,6 +95,19 @@ def main(page: ft.Page):
         logger.error("Schema setup failed: %s", exc)
 
     page.title = APP_NAME
+    # App window icon (Windows desktop title bar/taskbar). The .ico is
+    # generated from assets/icon.png; falls back silently where unsupported.
+    try:
+        _here = Path(__file__).resolve().parent
+        for _icon in (
+            _here / "assets" / "icon.ico",
+            _here / "src" / "assets" / "icon.ico",
+        ):
+            if _icon.is_file():
+                page.window.icon = str(_icon)
+                break
+    except (OSError, AttributeError, ValueError):
+        pass
     page.theme_mode = ft.ThemeMode.LIGHT
     page.padding = 0
     page.bgcolor = CANVAS
