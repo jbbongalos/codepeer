@@ -123,16 +123,7 @@ ViewModels never import Flet; repositories are the only SQL callers.
 
 ## 8. check_layers.py output
 
-Run `python check_layers.py` (non-blocking; exits 0 either way).
-Current result: **known violations (technical debt)** — four views import
-`data.db` / `data.repository` directly instead of going through ViewModels:
-
-- `src/views/auth_view.py` (sign-in queries, account creation)
-- `src/views/matches.py` (match list, status updates, details)
-- `src/views/skills.py` (add-user / add-skill dialogs)
-- `src/views/summary.py` (match counts)
-
-All other layer rules pass: ViewModels import no Flet; Services import no
-views. Recommendation: move the remaining direct repository calls behind
-ViewModels (as already done for matching requests, which now flow
-View -> MatchingViewModel -> MatchService -> Repository).
+Run `python check_layers.py` from the project root.
+Current result (2026-12-13 local run): **All layer checks passed. No
+violations found.** ViewModels import no Flet; Services import no views;
+the checker found no direct view-to-repository violations.

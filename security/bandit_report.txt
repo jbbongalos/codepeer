@@ -1,0 +1,115 @@
+Run started:2026-12-12 21:07:04.720144+00:00
+
+Test results:
+>> Issue: [B110:try_except_pass] Try, Except, Pass detected.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b110_try_except_pass.html
+   Location: src\data\db.py:97:4
+96	        conn.commit()
+97	    except Exception:  # noqa: BLE001, S110 - migration is best-effort here
+98	        pass
+99
+
+--------------------------------------------------
+>> Issue: [B608:hardcoded_sql_expressions] Possible SQL injection vector through string-based query construction.
+   Severity: Medium   Confidence: Medium
+   CWE: CWE-89 (https://cwe.mitre.org/data/definitions/89.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b608_hardcoded_sql_expressions.html
+   Location: src\data\demo_seed.py:317:18
+316	            cur = conn.execute(
+317	                f"DELETE FROM matches WHERE learner_id IN ({marks}) "
+318	                f"OR helper_id IN ({marks})",
+319	                (*ids, *ids),
+
+--------------------------------------------------
+>> Issue: [B608:hardcoded_sql_expressions] Possible SQL injection vector through string-based query construction.
+   Severity: Medium   Confidence: Medium
+   CWE: CWE-89 (https://cwe.mitre.org/data/definitions/89.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b608_hardcoded_sql_expressions.html
+   Location: src\data\demo_seed.py:323:18
+322	            cur = conn.execute(
+323	                f"DELETE FROM assessments WHERE user_id IN ({marks})", ids
+324	            )
+
+--------------------------------------------------
+>> Issue: [B608:hardcoded_sql_expressions] Possible SQL injection vector through string-based query construction.
+   Severity: Medium   Confidence: Medium
+   CWE: CWE-89 (https://cwe.mitre.org/data/definitions/89.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b608_hardcoded_sql_expressions.html
+   Location: src\data\demo_seed.py:326:33
+325	            removed["assessments"] = cur.rowcount
+326	            cur = conn.execute(f"DELETE FROM users WHERE id IN ({marks})", ids)
+327	            removed["users"] = cur.rowcount
+
+--------------------------------------------------
+>> Issue: [B608:hardcoded_sql_expressions] Possible SQL injection vector through string-based query construction.
+   Severity: Medium   Confidence: Low
+   CWE: CWE-89 (https://cwe.mitre.org/data/definitions/89.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b608_hardcoded_sql_expressions.html
+   Location: src\data\repository.py:183:16
+182	        values.append(user_id)
+183	        sql = f"UPDATE users SET {', '.join(fields)} WHERE id = ?"
+184	        cur = conn.execute(sql, values)
+
+--------------------------------------------------
+>> Issue: [B608:hardcoded_sql_expressions] Possible SQL injection vector through string-based query construction.
+   Severity: Medium   Confidence: Medium
+   CWE: CWE-89 (https://cwe.mitre.org/data/definitions/89.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b608_hardcoded_sql_expressions.html
+   Location: src\data\repository.py:269:14
+268	        row = conn.execute(
+269	            f"SELECT {columns} FROM users WHERE email_hmac = ?",
+270	            (blind,),
+
+--------------------------------------------------
+>> Issue: [B608:hardcoded_sql_expressions] Possible SQL injection vector through string-based query construction.
+   Severity: Medium   Confidence: Medium
+   CWE: CWE-89 (https://cwe.mitre.org/data/definitions/89.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b608_hardcoded_sql_expressions.html
+   Location: src\data\repository.py:274:14
+273	        row = conn.execute(
+274	            f"SELECT {columns} FROM users WHERE email = ?",
+275	            (email,),
+
+--------------------------------------------------
+>> Issue: [B110:try_except_pass] Try, Except, Pass detected.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b110_try_except_pass.html
+   Location: src\security\auth.py:195:4
+194	            display_email = decrypted
+195	    except Exception:  # noqa: BLE001, S110 - fall back to stored email
+196	        pass
+197	    if not user.get("email_hmac") and "@redacted.invalid" not in str(display_email):
+
+--------------------------------------------------
+>> Issue: [B110:try_except_pass] Try, Except, Pass detected.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b110_try_except_pass.html
+   Location: src\utils\design_system.py:1133:4
+1132	        page.go(f"/{index}")
+1133	    except Exception:  # noqa: BLE001, S110 — navigation is best-effort
+1134	        pass
+1135
+
+--------------------------------------------------
+
+Code scanned:
+	Total lines of code: 7530
+	Total lines skipped (#nosec): 0
+	Total potential issues skipped due to specifically being disabled (e.g., #nosec BXXX): 0
+
+Run metrics:
+	Total issues (by severity):
+		Undefined: 0
+		Low: 3
+		Medium: 6
+		High: 0
+	Total issues (by confidence):
+		Undefined: 0
+		Low: 1
+		Medium: 5
+		High: 3
+Files skipped (0):

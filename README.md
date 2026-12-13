@@ -26,19 +26,20 @@ undo of the last status change, plus real-time progress tracking.
 6. **Summary** — your match counts by status and completion rate.
 
 Demo tip: to see a suggestion you need a *second* account that scored 80+ in
-the skill you search for. Instead of registering accounts by hand, use the
-seeded demo dataset: it is created automatically on first run (empty
-database) and can be re-seeded or removed any time with `python seed_demo.py`
-(`--reset` deletes demo data). All demo accounts use this password:
-`CodePeer-Demo-2026!`. Running `python seed_demo.py` prompts for a password
-and updates the demo accounts to use it:
+the skill you search for. Seed synthetic accounts from a source checkout with
+`python scripts/seed_demo.py`. The script prompts for a password (12+ chars);
+there is intentionally no built-in demo password. Use the password you choose
+for all four demo accounts. Re-running the script updates their password and
+fills any missing demo records; `--reset` removes demo users and their data.
+To also create the separate demo administrator, use `--admin` and then sign in
+as `demo.admin@codepeer.dev` using the same prompted password:
 
 | Email | Password | Notable scores |
 |---|---|---|
-| demo.alice@codepeer.dev | `CodePeer-Demo-2026!` | Python 45, JavaScript 38 (gaps); SQL 88, Git 92 |
-| demo.bob@codepeer.dev | `CodePeer-Demo-2026!` | Python 95, JavaScript 90 |
-| demo.carol@codepeer.dev | `CodePeer-Demo-2026!` | Python 85, SQL 93 |
-| demo.dan@codepeer.dev | `CodePeer-Demo-2026!` | JavaScript 96, Git 88 |
+| demo.alice@codepeer.dev | Password chosen at seed time | Python 45, JavaScript 38 (gaps); SQL 88, Git 92 |
+| demo.bob@codepeer.dev | Password chosen at seed time | Python 95, JavaScript 90 |
+| demo.carol@codepeer.dev | Password chosen at seed time | Python 85, SQL 93 |
+| demo.dan@codepeer.dev | Password chosen at seed time | JavaScript 96, Git 88 |
 
 Sign in as Alice, then Find Peers -> Python suggests Bob and Carol. Seeding
 is idempotent and synthetic only. Assessments are always recorded for the
@@ -52,7 +53,7 @@ signed-in user.
 ## Setup
 
 1. Create and activate a virtual environment.
-2. Install dependencies: `pip install -r requirements.txt`
+2. Install dependencies: `pip install -r requirements.txt` (or `pip install -e ".[dev]"`)
 3. Run from the project root: `flet run` (or `python main.py`)
 
 ## Tests
@@ -85,8 +86,7 @@ Schema is created automatically. Synthetic data only.
 
 MVVM: Views -> ViewModels (state and rules, no Flet imports)
 -> Services (business rules, authorization) -> Repositories (SQL) -> SQLite.
-Known debt: a few views still call repositories directly — tracked by
-`check_layers.py` (non-blocking).
+`python check_layers.py` currently reports no layer violations.
 
 ## Integration option
 
@@ -113,7 +113,8 @@ narrow screens (< 700 px).
 ## Security and privacy
 
 - Passwords hashed with bcrypt (salted).
-- No secrets in source code.
+- Email fields and backups are encrypted; user database and key live in the OS data folder.
+- Keep the `codepeer.db` and `codepeer.key` protected and back them up together.
 - Synthetic data only.
 
 ## License
@@ -127,9 +128,10 @@ MIT License. See LICENSE.
 
 ## AI use disclosure
 
-AI assistance was used for code scaffolding and documentation. Core security
-code, IAS documents, and recordings were written by the team without AI, per
-the IAS rules. See docs/contribution_and_ai_statement.md.
+AI assistance was used during implementation and preparation of project
+documentation, including security-related code and IAS document drafts. The
+team must review, correct, and disclose its use according to the course rules.
+See `docs/contribution_and_ai_statement.md` for the current record.
 
 ## Team
 
