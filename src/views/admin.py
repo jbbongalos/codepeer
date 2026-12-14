@@ -45,6 +45,7 @@ from utils.design_system import (
     SPACE_XL,
     avatar,
     chip,
+    clamp_width,
     create_dropdown,
     create_text_field,
     divider,
@@ -135,7 +136,7 @@ def admin_view(page: ft.Page) -> ft.Container:
         password_input = create_text_field(
             label="New password (min 12 chars)",
             hint_text="Enter a new password",
-            width=360,
+            width=clamp_width(page, 360),
             prefix_icon=ft.Icons.LOCK,
             password=True,
             can_reveal_password=True,
@@ -164,6 +165,7 @@ def admin_view(page: ft.Page) -> ft.Container:
                     ),
                 ],
                 width=440,
+                page=page,
             )
         )
 
@@ -172,10 +174,10 @@ def admin_view(page: ft.Page) -> ft.Container:
         role_dropdown = create_dropdown(
             label="Role",
             hint_text=user["role"],
-            width=150,
             options=[ft.DropdownOption(key=r, text=r) for r in ROLES],
             value=user["role"],
         )
+        role_dropdown.expand = True
 
         def on_role_change(e, uid=user["id"]):
             role = e.control.value
@@ -227,14 +229,13 @@ def admin_view(page: ft.Page) -> ft.Container:
                             height=40,
                             on_click=toggle_active,
                         ),
-                        secondary_button(
-                            "Reset password",
-                            height=40,
-                            on_click=lambda e, u=user: _reset_password_dialog(u),
-                        ),
                     ],
                     spacing=SPACE_SM,
-                    wrap=True,
+                ),
+                secondary_button(
+                    "Reset password",
+                    height=40,
+                    on_click=lambda e, u=user: _reset_password_dialog(u),
                 ),
             ],
             spacing=SPACE_SM,
@@ -393,4 +394,4 @@ def admin_view(page: ft.Page) -> ft.Container:
         scroll=ft.ScrollMode.AUTO,
         expand=True,
     )
-    return page_layout(content, padding=SPACE_XL)
+    return page_layout(content, padding=SPACE_XL, page=page)

@@ -406,25 +406,37 @@ def main(page: ft.Page):
         page.clean()
         content_box = ft.Container(expand=True)
         breadcrumb = mono(
-            "codepeer / dashboard", size=12, color=_ds.TEXT_SECONDARY
+            "codepeer / dashboard",
+            size=12,
+            color=_ds.TEXT_SECONDARY,
+            max_lines=1,
+            overflow=ft.TextOverflow.ELLIPSIS,
         )
 
         def topbar(show_user=True, show_logout=False):
+            # Phone widths cannot fit breadcrumb + pill + two icon
+            # buttons at 24px padding: the breadcrumb shrinks (ellipsis)
+            # into the leftover flex space, the decorative pill drops,
+            # and padding narrows. Desktop keeps the original top bar.
+            compact = page.width is not None and page.width < 700
             controls = [
-                breadcrumb,
-                ft.Container(expand=True),
-                ft.Container(
-                    content=mono(
-                        "LOCAL-FIRST",
-                        size=9,
-                        color=BLUE_800,
-                        weight=ft.FontWeight.BOLD,
-                    ),
-                    bgcolor=BLUE_50,
-                    border_radius=9999,
-                    padding=ft.Padding(10, 4, 10, 4),
-                ),
+                ft.Container(content=breadcrumb, expand=True),
             ]
+            if not compact:
+                controls.append(ft.Container(width=12))
+                controls.append(
+                    ft.Container(
+                        content=mono(
+                            "LOCAL-FIRST",
+                            size=9,
+                            color=BLUE_800,
+                            weight=ft.FontWeight.BOLD,
+                        ),
+                        bgcolor=BLUE_50,
+                        border_radius=9999,
+                        padding=ft.Padding(10, 4, 10, 4),
+                    )
+                )
             if show_user:
                 user = current_user()
                 controls.append(ft.Container(width=12))
@@ -464,7 +476,12 @@ def main(page: ft.Page):
                     controls=controls,
                     vertical_alignment=ft.CrossAxisAlignment.CENTER,
                 ),
-                padding=ft.Padding(24, 12, 24, 12),
+                padding=ft.Padding(
+                    12 if compact else 24,
+                    12,
+                    12 if compact else 24,
+                    12,
+                ),
                 bgcolor=_ds.CARD,
                 border=ft.Border(
                     bottom=ft.BorderSide(1, "#A3B7CA59")
@@ -521,6 +538,27 @@ def main(page: ft.Page):
 
         is_mobile = page.width is not None and page.width < 700
         sidebar_box = None
+        nav_handler["is_mobile"] = is_mobile
+
+        def on_resize(e):
+            """Rebuild the shell when the window crosses phone width.
+
+            The mobile/desktop choice is made once at build time; without
+            this, rotating the APK (or resizing the desktop window, or
+            the width arriving after an initial None) keeps the stale
+            layout squeezed into the new width. Views also read
+            page.width at build time, so a rebuild reflows them too.
+            """
+            if page.width is None or nav_handler["fn"] is None:
+                return
+            if (page.width < 700) == nav_handler.get("is_mobile", is_mobile):
+                return
+            index = nav_handler["index"]
+            build_main_app()
+            if index:
+                nav_handler["fn"](index)
+
+        page.on_resize = on_resize
 
         def show_more_menu():
             """Overflow menu for secondary sections on mobile.

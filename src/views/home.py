@@ -154,6 +154,9 @@ def home_view(page: ft.Page) -> ft.Container:
                             color=TEXT_ON_DARK_DIM,
                         ),
                         ft.Container(height=SPACE_LG),
+                        # wrap: the two pills together are wider than a
+                        # phone-width hero, so the second stacks below
+                        # instead of spilling out of the card.
                         ft.Row(
                             controls=[
                                 accent_button(
@@ -164,6 +167,8 @@ def home_view(page: ft.Page) -> ft.Container:
                                 outline_button,
                             ],
                             spacing=SPACE_MD,
+                            wrap=True,
+                            run_spacing=SPACE_MD,
                         ),
                     ],
                     spacing=SPACE_XS,
@@ -376,4 +381,4 @@ def home_view(page: ft.Page) -> ft.Container:
         expand=True,
     )
 
-    return page_layout(content, padding=SPACE_XL)
+    return page_layout(content, padding=SPACE_XL, page=page)

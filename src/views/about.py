@@ -133,10 +133,13 @@ def about_view(page: ft.Page) -> ft.Container:
                                             bg=BLUE_50,
                                             fg=BLUE_800,
                                         ),
+                                        # expand so the tagline wraps
+                                        # beside the version chip on phones
                                         mono(
                                             "student-to-student peer matching",
                                             size=11,
                                             color=TEXT_ON_DARK_DIM,
+                                            expand=True,
                                         ),
                                     ],
                                     spacing=SPACE_SM,
@@ -161,6 +164,7 @@ def about_view(page: ft.Page) -> ft.Container:
                     ],
                     spacing=SPACE_SM,
                     run_spacing=SPACE_SM,
+                    wrap=True,
                 ),
             ],
             spacing=SPACE_MD,
@@ -257,4 +261,4 @@ def about_view(page: ft.Page) -> ft.Container:
         expand=True,
     )
 
-    return page_layout(content, padding=SPACE_XL)
+    return page_layout(content, padding=SPACE_XL, page=page)

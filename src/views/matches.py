@@ -24,6 +24,7 @@ from utils.design_system import (
     empty_state,
     get_dialog_style,
     get_snackbar_style,
+    is_compact,
     mono,
     page_header,
     page_layout,
@@ -70,6 +71,7 @@ def matches_view(page: ft.Page) -> ft.Container:
     finally:
         conn.close()
 
+    compact = is_compact(page)
     state = {"filter": "All", "last_command": None}
 
     def _apply_status_change(match_id: int, new_status: str):
@@ -243,6 +245,7 @@ def matches_view(page: ft.Page) -> ft.Container:
                         "Close", on_click=lambda e: page.pop_dialog()
                     )
                 ],
+                page=page,
             )
             page.show_dialog(dialog)
         page.update()
@@ -303,6 +306,20 @@ def matches_view(page: ft.Page) -> ft.Container:
                 height=40,
             )
 
+        # On phones the two 48px avatars + arrow + status pill leave no
+        # room for the names column, so drop the decorative arrow.
+        arrow_controls = (
+            []
+            if compact
+            else [
+                ft.Icon(
+                    ft.Icons.ARROW_FORWARD,
+                    size=18,
+                    color=_ds.TEXT_TERTIARY,
+                )
+            ]
+        )
+
         return card(
             ft.Column(
                 controls=[
@@ -314,11 +331,7 @@ def matches_view(page: ft.Page) -> ft.Container:
                                 bg=BLUE_50,
                                 fg=BLUE_800,
                             ),
-                            ft.Icon(
-                                ft.Icons.ARROW_FORWARD,
-                                size=18,
-                                color=_ds.TEXT_TERTIARY,
-                            ),
+                            *arrow_controls,
                             avatar(
                                 helper_name,
                                 size=48,
@@ -340,11 +353,13 @@ def matches_view(page: ft.Page) -> ft.Container:
                                             ),
                                         ],
                                         spacing=SPACE_SM,
+                                        run_spacing=SPACE_XS,
+                                        wrap=True,
                                         vertical_alignment=(
                                             ft.CrossAxisAlignment.CENTER
                                         ),
                                     ),
-                                    stepper(status),
+                                    stepper(status, compact=compact),
                                 ],
                                 spacing=SPACE_XS,
                                 expand=True,
@@ -383,10 +398,16 @@ def matches_view(page: ft.Page) -> ft.Container:
                                 ),
                                 text_size=13,
                             ),
-                            ft.Container(expand=True),
+                            *(
+                                [ft.Container(expand=True)]
+                                if not compact
+                                else []
+                            ),
                             action_button,
                         ],
                         spacing=SPACE_SM,
+                        run_spacing=SPACE_SM,
+                        wrap=compact,
                         vertical_alignment=ft.CrossAxisAlignment.CENTER,
                     ),
                 ],
@@ -394,10 +415,14 @@ def matches_view(page: ft.Page) -> ft.Container:
             )
         )
 
-    # Filter chips + list containers (rebuilt by render_* below)
+    # Filter chips + list containers (rebuilt by render_* below).
+    # wrap: five "Label · n" chips exceed a phone width, so later
+    # statuses (e.g. Completed) wrapped instead of spilling off-edge.
     filter_row = ft.Row(
         controls=[],
         spacing=SPACE_SM,
+        run_spacing=SPACE_SM,
+        wrap=True,
         vertical_alignment=ft.CrossAxisAlignment.CENTER,
     )
     list_container = ft.Column(spacing=SPACE_MD)
@@ -502,4 +527,4 @@ def matches_view(page: ft.Page) -> ft.Container:
         expand=True,
     )
 
-    return page_layout(content, padding=SPACE_XL)
+    return page_layout(content, padding=SPACE_XL, page=page)

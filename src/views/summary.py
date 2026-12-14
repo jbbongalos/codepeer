@@ -23,6 +23,7 @@ from utils.design_system import (
     chip,
     dark_panel,
     eyebrow,
+    is_compact,
     page_header,
     page_layout,
     progress_row,
@@ -183,6 +184,7 @@ def summary_view(page: ft.Page) -> ft.Container:
                     ],
                     spacing=SPACE_SM,
                     run_spacing=SPACE_SM,
+                    wrap=True,
                 ),
             ],
             spacing=SPACE_MD,
@@ -212,20 +214,40 @@ def summary_view(page: ft.Page) -> ft.Container:
                     ],
                     spacing=SPACE_MD,
                 ),
-                ft.Row(
-                    controls=[
-                        chip(
-                            f"{completion_rate:.0f}% completion rate",
-                            bg=BLUE_50,
-                            fg=BLUE_600,
-                            icon=ft.Icons.TASK_ALT,
-                        ),
-                        text_body_small(
-                            "Completed matches as a share of all match records."
-                        ),
-                    ],
-                    spacing=SPACE_SM,
-                    run_spacing=SPACE_SM,
+                # Stacked on phones: chip + sentence in one row is wider
+                # than a phone-width card and the text cannot wrap
+                # inside a bare Row child.
+                (
+                    ft.Column(
+                        controls=[
+                            chip(
+                                f"{completion_rate:.0f}% completion rate",
+                                bg=BLUE_50,
+                                fg=BLUE_600,
+                                icon=ft.Icons.TASK_ALT,
+                            ),
+                            text_body_small(
+                                "Completed matches as a share of all match records."
+                            ),
+                        ],
+                        spacing=SPACE_SM,
+                    )
+                    if is_compact(page)
+                    else ft.Row(
+                        controls=[
+                            chip(
+                                f"{completion_rate:.0f}% completion rate",
+                                bg=BLUE_50,
+                                fg=BLUE_600,
+                                icon=ft.Icons.TASK_ALT,
+                            ),
+                            text_body_small(
+                                "Completed matches as a share of all match records."
+                            ),
+                        ],
+                        spacing=SPACE_SM,
+                        run_spacing=SPACE_SM,
+                    )
                 ),
             ],
             spacing=SPACE_MD,
@@ -291,4 +313,4 @@ def summary_view(page: ft.Page) -> ft.Container:
         expand=True,
     )
 
-    return page_layout(content, padding=SPACE_XL)
+    return page_layout(content, padding=SPACE_XL, page=page)

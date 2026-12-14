@@ -15,11 +15,13 @@ from utils.design_system import (
     WEIGHT_SEMIBOLD,
     avatar,
     card,
+    clamp_width,
     create_text_field,
     divider,
     eyebrow,
     get_dialog_style,
     get_snackbar_style,
+    is_compact,
     mono,
     page_header,
     page_layout,
@@ -71,6 +73,7 @@ def _actor_permissions(page) -> frozenset:
 
 def skills_view(page: ft.Page) -> ft.Container:
     """Return the Skills screen with form, library grid, and recent list."""
+    compact = is_compact(page)
     assessment_vm = AssessmentViewModel(page)
     skills_vm = SkillsViewModel(page)
 
@@ -104,10 +107,18 @@ def skills_view(page: ft.Page) -> ft.Container:
                 ),
                 score_bar(assessment["score"], height=8),
                 score_badge(assessment["score"]),
-                mono(
-                    str(assessment.get("taken_at", "N/A")),
-                    size=11,
-                    color=_ds.TEXT_TERTIARY,
+                # The timestamp is dropped on phones: avatar + name +
+                # bar + badge already fill the width.
+                *(
+                    []
+                    if compact
+                    else [
+                        mono(
+                            str(assessment.get("taken_at", "N/A")),
+                            size=11,
+                            color=_ds.TEXT_TERTIARY,
+                        )
+                    ]
                 ),
             ],
             spacing=SPACE_MD,
@@ -253,7 +264,12 @@ def skills_view(page: ft.Page) -> ft.Container:
                         "Manage data",
                         "Add new users or skills to the system.",
                     ),
-                    ft.Row(controls=manage_controls, spacing=SPACE_MD),
+                    ft.Row(
+                        controls=manage_controls,
+                        spacing=SPACE_MD,
+                        run_spacing=SPACE_MD,
+                        wrap=True,
+                    ),
                 ],
                 spacing=SPACE_MD,
             )
@@ -310,29 +326,30 @@ def skills_view(page: ft.Page) -> ft.Container:
         expand=True,
     )
 
-    return page_layout(content, padding=SPACE_XL)
+    return page_layout(content, padding=SPACE_XL, page=page)
 
 
 def _add_user_dialog(page: ft.Page, assessment_vm, skills_vm, refresh_fn):
     """Show a dialog to add a new user."""
+    field_width = clamp_width(page, 360)
     name_input = create_text_field(
         label="Display Name",
         hint_text="Enter display name",
-        width=360,
+        width=field_width,
         prefix_icon=ft.Icons.PERSON,
         autofocus=True,
     )
     email_input = create_text_field(
         label="Email",
         hint_text="you@example.com",
-        width=360,
+        width=field_width,
         prefix_icon=ft.Icons.EMAIL,
         keyboard_type=ft.KeyboardType.EMAIL,
     )
     password_input = create_text_field(
         label="Password (min 12 chars)",
         hint_text="Enter password",
-        width=360,
+        width=field_width,
         prefix_icon=ft.Icons.LOCK,
         password=True,
         can_reveal_password=True,
@@ -408,7 +425,7 @@ def _add_user_dialog(page: ft.Page, assessment_vm, skills_vm, refresh_fn):
             controls=[name_input, email_input, password_input],
             spacing=SPACE_MD,
             tight=True,
-            width=400,
+            width=clamp_width(page, 400),
         ),
         actions=[
             secondary_button(
@@ -424,6 +441,7 @@ def _add_user_dialog(page: ft.Page, assessment_vm, skills_vm, refresh_fn):
             ),
         ],
         width=440,
+        page=page,
     )
     page.show_dialog(dlg)
 
@@ -433,7 +451,7 @@ def _add_skill_dialog(page: ft.Page, assessment_vm, skills_vm, refresh_fn):
     skill_input = create_text_field(
         label="Skill Name",
         hint_text="e.g., Python, SQL, Git",
-        width=360,
+        width=clamp_width(page, 360),
         prefix_icon=ft.Icons.PSYCHOLOGY,
         autofocus=True,
     )
@@ -488,7 +506,7 @@ def _add_skill_dialog(page: ft.Page, assessment_vm, skills_vm, refresh_fn):
             controls=[skill_input],
             spacing=SPACE_MD,
             tight=True,
-            width=400,
+            width=clamp_width(page, 400),
         ),
         actions=[
             secondary_button(
@@ -504,5 +522,6 @@ def _add_skill_dialog(page: ft.Page, assessment_vm, skills_vm, refresh_fn):
             ),
         ],
         width=440,
+        page=page,
     )
     page.show_dialog(dlg)

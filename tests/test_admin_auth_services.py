@@ -149,6 +149,18 @@ def test_admin_may_remove_an_admin_only_when_another_active_admin_remains():
 # --- admin_service: skills / assessments / reports -------------------------
 
 
+def test_last_admin_cannot_be_demoted_or_deactivated():
+    conn = make_conn()
+    admin = make_user(conn, "admin@example.com", "admin")
+    with pytest.raises(ValueError):
+        assign_role(conn, admin, admin, "student")
+    with pytest.raises(ValueError):
+        set_user_active(conn, admin, admin, False)
+    # With a second active admin, demotion is allowed again.
+    second = make_user(conn, "admin2@example.com", "admin")
+    assert assign_role(conn, second, admin, "student") is True
+
+
 def test_add_skill_requires_skill_create():
     conn = make_conn()
     helper = make_user(conn, "help@example.com", "helper")

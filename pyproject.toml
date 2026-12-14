@@ -5,6 +5,11 @@ description = "Student-to-student skill gap and peer matching platform"
 requires-python = ">=3.12"
 dependencies = [
     "flet==0.86.5",
+    # bcrypt 5.0.0 / cryptography 48.0.0: the previous pins (4.3.0 /
+    # 44.0.1) publish no Android arm64 wheels on Flet's package index,
+    # so `flet build apk` failed at the pip stage. These versions do
+    # (cp314-android), and the APIs used here (hashpw/checkpw, Fernet)
+    # are unchanged across the bump.
     "bcrypt==5.0.0",
     "cryptography==48.0.0",
 ]

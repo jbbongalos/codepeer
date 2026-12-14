@@ -1,10 +1,12 @@
 """Seed or remove fictional demonstration records for a source checkout.
 
-Run from the project root:  python scripts/seed_demo.py [--admin] [--reset]
+Run from the project root:
+  python scripts/seed_demo.py [--admin] [--auditor] [--reset]
 Prompts for the demo password interactively; there is no default password
-in source, and the packaged app never runs this script. --admin also
-creates the demo administrator account (demo.admin@codepeer.dev) with
-the prompted password; regular sign-up never creates admins.
+in source, and the packaged app never runs this script. --admin creates
+the demo administrator account (demo.admin@codepeer.dev); --auditor
+creates the demo auditor account (demo.auditor@codepeer.dev); regular
+sign-up never creates privileged accounts.
 """
 
 import argparse
@@ -16,7 +18,15 @@ from pathlib import Path
 # where only scripts/ (not the project root) is on sys.path by default.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from src.data.demo_seed import ADMIN_USER, DEMO_USERS, reset_demo, seed_admin, seed_demo
+from src.data.demo_seed import (
+    ADMIN_USER,
+    AUDITOR_USER,
+    DEMO_USERS,
+    reset_demo,
+    seed_admin,
+    seed_auditor,
+    seed_demo,
+)
 
 
 def main():
@@ -27,6 +37,10 @@ def main():
         "--admin", action="store_true",
         help="Also create the demo administrator account",
     )
+    parser.add_argument(
+        "--auditor", action="store_true",
+        help="Also create the demo auditor account",
+    )
     args = parser.parse_args()
     if args.reset:
         print(f"Removed demo data: {reset_demo()}")
@@ -36,6 +50,9 @@ def main():
     if args.admin:
         print(f"Admin seed summary: {seed_admin(password=password)}")
         print(f"Demo admin username: {ADMIN_USER[1]}")
+    if args.auditor:
+        print(f"Auditor seed summary: {seed_auditor(password=password)}")
+        print(f"Demo auditor username: {AUDITOR_USER[1]}")
     print(f"Seed summary: {seed_demo(password=password)}")
     print("Demo usernames:")
     for _name, email in DEMO_USERS:

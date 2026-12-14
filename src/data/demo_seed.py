@@ -41,6 +41,7 @@ else:  # Running with src/ itself on sys.path
     )
 
 ADMIN_USER = ("Demo Admin", "demo.admin@codepeer.dev")
+AUDITOR_USER = ("Demo Auditor", "demo.auditor@codepeer.dev")
 
 DEMO_USERS = [
     ("Alice Rivera", "demo.alice@codepeer.dev"),
@@ -195,17 +196,12 @@ def seed_demo(db_path: str | None = None, password: str | None = None) -> dict:
         conn.close()
 
 
-def seed_admin(db_path: str | None = None, password: str | None = None) -> dict:
-    """Create (or update) the demo administrator account.
-
-    Explicit alternative to any sign-up elevation: regular registration
-    always creates students, so an admin exists only when an operator
-    runs this deliberately from source with a chosen password.
-    """
+def _seed_privileged(db_path, password, user, role, label):
+    """Create (or update) a privileged demo account with the given role."""
     if not password:
         raise ValueError(
-            "seed_admin requires an explicit password; there is no "
-            "default admin password in source."
+            f"seed_{label} requires an explicit password; there is no "
+            "default privileged password in source."
         )
     if __package__ == "src.data":
         from src.security import crypto
@@ -216,7 +212,7 @@ def seed_admin(db_path: str | None = None, password: str | None = None) -> dict:
     problems = validate_password(password)
     if problems:
         raise ValueError(problems[0])
-    name, email = ADMIN_USER
+    name, email = user
     fernet = crypto.get_fernet(crypto.load_keys(db_path))
     encrypted_email = crypto.encrypt_field(fernet, email)
     blind = email_blind_index(email)
@@ -228,7 +224,7 @@ def seed_admin(db_path: str | None = None, password: str | None = None) -> dict:
         if existing:
             conn.execute(
                 "UPDATE users SET password_hash = ?, email = ?, "
-                "email_hmac = ?, email_encrypted = ?, role = 'admin', "
+                "email_hmac = ?, email_encrypted = ?, role = ?, "
                 "active = 1, failed_login_attempts = 0, locked_until = NULL, "
                 "session_token = NULL, session_expires = NULL WHERE id = ?",
                 (
@@ -236,6 +232,7 @@ def seed_admin(db_path: str | None = None, password: str | None = None) -> dict:
                     redacted_email_for_hmac(blind) if blind else email,
                     blind,
                     encrypted_email,
+                    role,
                     existing["id"],
                 ),
             )
@@ -243,13 +240,32 @@ def seed_admin(db_path: str | None = None, password: str | None = None) -> dict:
         else:
             add_user(
                 conn, name, email, password_hash,
-                role="admin", email_encrypted=encrypted_email,
+                role=role, email_encrypted=encrypted_email,
             )
             created = True
         conn.commit()
-        return {"admin_email": email, "created": created}
+        return {"email": email, "created": created}
     finally:
         conn.close()
+
+
+def seed_admin(db_path: str | None = None, password: str | None = None) -> dict:
+    """Create (or update) the demo administrator account.
+
+    Explicit alternative to any sign-up elevation: regular registration
+    always creates students, so an admin exists only when an operator
+    runs this deliberately from source with a chosen password.
+    """
+    result = _seed_privileged(db_path, password, ADMIN_USER, "admin", "admin")
+    return {"admin_email": result["email"], "created": result["created"]}
+
+
+def seed_auditor(db_path: str | None = None, password: str | None = None) -> dict:
+    """Create (or update) the demo auditor account (read-only oversight)."""
+    result = _seed_privileged(
+        db_path, password, AUDITOR_USER, "auditor", "auditor"
+    )
+    return {"auditor_email": result["email"], "created": result["created"]}
 
 
 def seed_if_empty(db_path: str | None = None, password: str | None = None) -> bool:
