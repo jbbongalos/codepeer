@@ -96,6 +96,17 @@ def score_value(value: int) -> int:
     return value
 
 
+def assessment_score_text(value: str) -> int:
+    """Parse and validate the score text entered in the assessment form."""
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("Score must be a number between 0 and 100.")
+    try:
+        score = int(value.strip())
+    except ValueError:
+        raise ValueError("Score must be a number between 0 and 100.") from None
+    return score_value(score)
+
+
 def user_role(value: str) -> str:
     """Require one of the application roles."""
     if not isinstance(value, str) or value not in VALID_ROLES:

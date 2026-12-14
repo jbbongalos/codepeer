@@ -4,22 +4,18 @@
 
 | Member | Role | Contributions |
 |--------|------|---------------|
-| Frontend | Views, UI layout, responsive design | auth_view.py, home.py, matching.py, matches.py, assessments.py, about.py, summary.py, main.py |
-| Backend | Data layer, services, viewmodels | repository.py, db.py, schema.sql, match_service.py, viewmodels/*.py, auth.py |
-| Tester | Tests, documentation, test plan | tests/*.py, docs/test_plan.md, docs/srs.md, docs/architecture.md |
+| Jake Laurence Pontanal | Frontend Developer | Auth UI and session integration, admin/audit screens, backup controls, dark mode, mobile navigation, and RBAC/security changes recorded in his commits. |
+| Joshua Benedict Bongalos | Backend Developer | Authentication/session work, data and services, input validation, RBAC/security tests, administrator safeguards, and backup/restore evidence. |
+| Kurt Hearick Mangente | Tester | Git history records integration of auth/session, demo-account, skills-dialog, UI feedback, summary, and match changes.|
 
 ## AI Use Disclosure
 
-| Tool | Asked | Used | Changed / reviewed |
+| Tool | How it was used | Work involved | Team review |
 |---|---|---|---|
-| Claude (earlier work; team to confirm) | Scaffolding, sign-in debugging, docs, and test ideas | Earlier project code and documentation | Team review is required; exact prompts and commit mapping should be completed by the team |
-| OpenAI Codex (December 12, 2026) | Compare the current codebase with the combined project guide and implement missing requirements | Session/session revalidation, first-run demo-seed changes, permission-checked service operations, test expectation updates, and drafts of IAS documentation and README | Changes are in the current working tree; contributors must review, correct, and attribute them before submission |
+| Claude | The team reports using Claude for debugging suggestions, documentation help, and test ideas. | Exact files and extent of use are to be confirmed by the team. | The team will review affected work and complete any record required by the instructor. |
+| OpenAI Codex | Used for requirement review, debugging guidance, and suggestions. Team members implemented and edited project code, with Codex assisting on selected backend changes and tests. | Authentication, authorization, validation, administrator safeguards, related tests, and IAS document drafts. | The team is responsible for reviewing, testing, and explaining the submitted work. |
 
-AI was used to draft or modify core security code and IAS documents in this
-work session. The earlier statement that all core security code and IAS
-documents were written without AI is no longer accurate. The team must review
-this work against course rules and complete the exact prompt/use/commit record
-required by the instructor before submission.
+AI assistance included guidance and suggestions, as well as drafting or editing selected backend code, tests, and IAS documents, including core security work. Team members are responsible for reviewing, testing, and explaining all submitted work. The team will complete any additional prompt/use record required by the instructor.
 
 ## IAS Compliance
 

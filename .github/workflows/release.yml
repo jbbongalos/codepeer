@@ -44,11 +44,11 @@ jobs:
             timeout: 60
           - platform: linux
             target: linux
-            runner: ubuntu-latest
+            runner: ubuntu-24.04
             timeout: 60
           - platform: android
             target: apk
-            runner: ubuntu-latest
+            runner: ubuntu-24.04
             timeout: 90
 
     steps:

@@ -7,16 +7,12 @@ State transitions:
     Completed -> (terminal)
 """
 
-VALID_TRANSITIONS = {
-    "Requested": {"Accepted", "Declined"},
-    "Accepted": {"Completed"},
-    "Declined": {"Requested"},
-    "Completed": set(),
-}
+try:
+    from src.services.match_states import transition_status
+except ImportError:  # Running with src/ itself on sys.path
+    from services.match_states import transition_status
 
 
 def change_status(current: str, new: str) -> str:
     """Transition match status, raising ValueError on invalid transitions."""
-    if new not in VALID_TRANSITIONS.get(current, set()):
-        raise ValueError(f"Invalid change from {current!r} to {new!r}")
-    return new
+    return transition_status(current, new)
