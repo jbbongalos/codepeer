@@ -233,6 +233,14 @@ def set_user_password(conn: sqlite3.Connection, user_id: int, password_hash: str
     return cur.rowcount > 0
 
 
+def count_active_admins(conn: sqlite3.Connection) -> int:
+    """Return how many active administrator accounts exist."""
+    row = conn.execute(
+        "SELECT COUNT(*) AS c FROM users WHERE role = 'admin' AND active = 1"
+    ).fetchone()
+    return int(row["c"])
+
+
 def set_user_role(conn: sqlite3.Connection, user_id: int, role: str) -> bool:
     """Set a user's role. Returns True if a row was updated."""
     cur = conn.execute("UPDATE users SET role = ? WHERE id = ?", (role, user_id))

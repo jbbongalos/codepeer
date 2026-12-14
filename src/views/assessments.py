@@ -58,11 +58,13 @@ def assessments_view(page: ft.Page) -> ft.Container:
     )
     current_user_name = current_user.get("display_name", "You")
 
+    # No fixed widths: these fields sit in expand/ResponsiveRow slots
+    # that already size them. A fixed 400/300px field is wider than a
+    # phone-width card and forced the whole page past the right edge.
     # Search filter
     search_input = create_text_field(
         label="Search by skill name",
         hint_text="Type to filter...",
-        width=400,
         prefix_icon=ft.Icons.SEARCH,
     )
 
@@ -70,14 +72,15 @@ def assessments_view(page: ft.Page) -> ft.Container:
     skill_dropdown = create_dropdown(
         label="Skill",
         hint_text="Select a skill",
-        width=300,
         options=[],
+        # Fill the ResponsiveRow slot instead of shrinking to the hint
+        # text width (a bare Dropdown sizes to its content).
+        expand=True,
     )
 
     score_input = create_text_field(
         label="Score (0-100)",
         hint_text="Enter score",
-        width=180,
         prefix_icon=ft.Icons.GRADE,
         keyboard_type=ft.KeyboardType.NUMBER,
     )
@@ -451,4 +454,4 @@ def assessments_view(page: ft.Page) -> ft.Container:
         expand=True,
     )
 
-    return page_layout(content, padding=SPACE_XL)
+    return page_layout(content, padding=SPACE_XL, page=page)

@@ -364,8 +364,41 @@ def text_mono(text, size=TEXT_BODY_SMALL, color=None):
 # =============================================================================
 
 
-def page_layout(content, padding=SPACE_XL):
-    """Page container on the warm paper canvas."""
+def is_compact(page, breakpoint=BP_MOBILE):
+    """True when the window is phone-width (the APK case).
+
+    The combined project guide only requires "phone width" screenshots —
+    it names no fixed dp size — so layouts must shrink/wrap to whatever
+    width the device reports, not to one hard-coded size. Views call
+    this once at build time (and the shell rebuilds on resize across
+    the breakpoint) to stack controls that are rows on desktop.
+    """
+    width = getattr(page, "width", None) if page is not None else None
+    return width is not None and width < breakpoint
+
+
+def clamp_width(page, width, inset=80):
+    """Shrink a fixed desktop width so it fits the current window.
+
+    ``inset`` reserves the window chrome around the control (page
+    padding or a dialog's side margins). Returns ``width`` unchanged
+    when the window width is unknown or already wide enough.
+    """
+    win = getattr(page, "width", None) if page is not None else None
+    if win is None:
+        return width
+    return max(0, min(width, int(win) - inset))
+
+
+def page_layout(content, padding=SPACE_XL, page=None):
+    """Page container on the warm paper canvas.
+
+    On phone widths the desktop 32px page padding (plus 24px card
+    padding inside it) leaves too little room and pushes fixed-width
+    rows off the right edge, so compact layouts drop to 16px.
+    """
+    if page is not None and is_compact(page):
+        padding = min(padding, SPACE_MD)
     return ft.Container(content=content, padding=padding, expand=True)
 
 
@@ -388,7 +421,7 @@ def card(
         border=ft.Border.all(1, border_color),
         border_radius=RADIUS_LG,
         shadow=soft_shadow(),
-        expand=expand,
+        expand=True if expand else None,
         col=col,
         on_click=on_click,
         ink=True if on_click else None,
@@ -405,7 +438,7 @@ def dark_panel(content, padding=SPACE_XL, expand=False, radius=RADIUS_XL):
         border=ft.Border.all(1, "#7593AF66"),
         border_radius=radius,
         shadow=hard_shadow(5, "24"),
-        expand=expand,
+        expand=True if expand else None,
     )
 
 
@@ -750,8 +783,13 @@ def progress_row(label, value, total, bar_color, track_bg):
     )
 
 
-def stepper(status):
-    """Requested → Accepted → Completed dots; Declined is a dead end."""
+def stepper(status, compact=False):
+    """Requested → Accepted → Completed dots; Declined is a dead end.
+
+    Compact (phone) cards have ~120px for this row next to the avatars
+    and status pill, so labels shorten and connectors narrow instead
+    of clipping at the card edge.
+    """
     if status == "Declined":
         return chip(
             "DECLINED — NO FURTHER STEPS",
@@ -759,7 +797,11 @@ def stepper(status):
             fg=CORAL_DARK,
             icon=ft.Icons.CANCEL,
         )
-    steps = ["Requested", "Accepted", "Completed"]
+    steps = (
+        ["Req", "Acc", "Done"]
+        if compact
+        else ["Requested", "Accepted", "Completed"]
+    )
     current = steps.index(status) if status in steps else 0
     controls = []
     for i, label in enumerate(steps):
@@ -791,7 +833,7 @@ def stepper(status):
         if i < len(steps) - 1:
             controls.append(
                 ft.Container(
-                    width=30,
+                    width=14 if compact else 30,
                     height=2,
                     bgcolor=BLUE_600 if i < current else BORDER_SUBTLE,
                     border_radius=RADIUS_FULL,
@@ -824,6 +866,14 @@ def icon_status(status, size=20):
 # =============================================================================
 # BUTTONS
 # =============================================================================
+# NOTE on `expand=True if expand else None` in the helpers below (and in
+# card/dark_panel/code_window above): serializing expand=False makes the
+# Dart side wrap the control in Expanded(flex: 0) whenever its parent Row
+# sets host_expanded — including wrap=True Rows, which render a Wrap, not
+# a Flex. Expanded under Wrap throws "Incorrect use of ParentDataWidget"
+# and the control renders as a grey ErrorWidget box. Omitting the
+# property when falsy avoids the wrapper; Flex parents lay the control
+# out at intrinsic size either way.
 
 
 def primary_button(
@@ -836,7 +886,7 @@ def primary_button(
         on_click=on_click,
         width=width,
         height=height,
-        expand=expand,
+        expand=True if expand else None,
         style=ft.ButtonStyle(
             shape=ft.RoundedRectangleBorder(radius=RADIUS_FULL),
             bgcolor={"": BLUE_800, "hovered": BLUE_400},
@@ -860,7 +910,7 @@ def accent_button(
         on_click=on_click,
         width=width,
         height=height,
-        expand=expand,
+        expand=True if expand else None,
         style=ft.ButtonStyle(
             shape=ft.RoundedRectangleBorder(radius=RADIUS_FULL),
             bgcolor={"": "#D1DBE4", "hovered": "#FFFFFF"},
@@ -884,7 +934,7 @@ def secondary_button(
         on_click=on_click,
         width=width,
         height=height,
-        expand=expand,
+        expand=True if expand else None,
         style=ft.ButtonStyle(
             shape=ft.RoundedRectangleBorder(radius=RADIUS_FULL),
             side={
@@ -1086,7 +1136,7 @@ def code_window(title, lines, width=None, expand=False):
         border_radius=RADIUS_LG,
         shadow=hard_shadow(5, "40"),
         width=width,
-        expand=expand,
+        expand=True if expand else None,
     )
 
 
@@ -1121,7 +1171,12 @@ def get_snackbar_style(message, color=BLUE_800):
     )
 
 
-def get_dialog_style(title, content, actions, width=440):
+def get_dialog_style(title, content, actions, width=440, page=None):
+    # A fixed 440px content width overflows a phone screen (the dialog
+    # itself is inset from both edges), so clamp to the window when the
+    # caller passes its page. Fields inside dialogs should likewise be
+    # sized with clamp_width(page, ...) at their call sites.
+    width = clamp_width(page, width)
     return ft.AlertDialog(
         title=ft.Text(
             title,
@@ -1235,7 +1290,7 @@ def section_container(controls, spacing=SPACE_LG, expand=False):
     return ft.Column(
         controls=controls,
         spacing=spacing,
-        expand=expand,
+        expand=True if expand else None,
         scroll=ft.ScrollMode.AUTO,
     )
 

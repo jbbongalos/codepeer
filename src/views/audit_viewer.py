@@ -66,7 +66,7 @@ def audit_viewer_view(page: ft.Page) -> ft.Container:
             scroll=ft.ScrollMode.AUTO,
             expand=True,
         )
-        return page_layout(content, padding=SPACE_XL)
+        return page_layout(content, padding=SPACE_XL, page=page)
 
     rows = []
     for event in events[:200]:
@@ -116,4 +116,4 @@ def audit_viewer_view(page: ft.Page) -> ft.Container:
         scroll=ft.ScrollMode.AUTO,
         expand=True,
     )
-    return page_layout(content, padding=SPACE_XL)
+    return page_layout(content, padding=SPACE_XL, page=page)

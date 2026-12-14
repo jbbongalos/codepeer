@@ -4,9 +4,11 @@ from src.auth import verify_password
 from src.data.db import connect
 from src.data.demo_seed import (
     ADMIN_USER,
+    AUDITOR_USER,
     DEMO_USERS,
     reset_demo,
     seed_admin,
+    seed_auditor,
     seed_demo,
     seed_if_empty,
 )
@@ -177,6 +179,18 @@ def test_seed_admin_creates_loginable_admin(tmp_path, monkeypatch):
     admin = get_auth_user_by_email(conn, ADMIN_USER[1])
     conn.close()
     assert verify_password(REPAIR_PASSWORD, admin["password_hash"])
+
+
+def test_seed_auditor_creates_loginable_auditor(tmp_path, monkeypatch):
+    _db(tmp_path, monkeypatch)
+    result = seed_auditor(password=DEMO_TEST_PASSWORD)
+    assert result == {"auditor_email": AUDITOR_USER[1], "created": True}
+    conn = connect()
+    auditor = get_auth_user_by_email(conn, AUDITOR_USER[1])
+    conn.close()
+    assert auditor is not None
+    assert auditor["role"] == "auditor"
+    assert verify_password(DEMO_TEST_PASSWORD, auditor["password_hash"])
 
 
 def test_reset_removes_only_demo_users(tmp_path, monkeypatch):

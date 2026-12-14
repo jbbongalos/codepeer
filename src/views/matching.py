@@ -23,12 +23,14 @@ from utils.design_system import (
     busy_state,
     card,
     chip,
+    clamp_width,
     create_text_field,
     dark_panel,
     empty_state,
     get_dialog_style,
     get_snackbar_style,
     icon_box,
+    is_compact,
     loading_indicator,
     mono,
     page_header,
@@ -68,6 +70,7 @@ def matching_view(page: ft.Page) -> ft.Container:
 
     # The signed-in user is always the learner — no ID typing.
     learner_id = getattr(page, "current_user_id", None)
+    compact = is_compact(page)
 
     skill_input = create_text_field(
         label="Skill Name",
@@ -81,11 +84,14 @@ def matching_view(page: ft.Page) -> ft.Container:
             ft.Row(
                 controls=[
                     mono("$", size=13, color=BLUE_400, weight=WEIGHT_BOLD),
+                    # expand so the long line wraps inside the panel
+                    # instead of running off its right edge
                     mono(
                         "run a search — peers scoring 80+ in your skill "
                         "will appear here",
                         size=13,
                         color=TEXT_ON_DARK_DIM,
+                        expand=True,
                     ),
                 ],
                 spacing=SPACE_SM,
@@ -127,7 +133,7 @@ def matching_view(page: ft.Page) -> ft.Container:
         reason_input = create_text_field(
             label="Reason",
             hint_text="Why are you reporting this peer?",
-            width=360,
+            width=clamp_width(page, 360),
             prefix_icon=ft.Icons.FLAG,
         )
 
@@ -184,6 +190,7 @@ def matching_view(page: ft.Page) -> ft.Container:
                     ),
                 ],
                 width=440,
+                page=page,
             )
         )
 
@@ -234,6 +241,8 @@ def matching_view(page: ft.Page) -> ft.Container:
                                             ),
                                         ],
                                         spacing=SPACE_SM,
+                                        run_spacing=SPACE_XS,
+                                        wrap=True,
                                         vertical_alignment=(
                                             ft.CrossAxisAlignment.CENTER
                                         ),
@@ -270,6 +279,8 @@ def matching_view(page: ft.Page) -> ft.Container:
                             ),
                         ],
                         spacing=SPACE_MD,
+                        run_spacing=SPACE_MD,
+                        wrap=True,
                     ),
                 ],
                 spacing=SPACE_MD,
@@ -326,23 +337,38 @@ def matching_view(page: ft.Page) -> ft.Container:
             border_radius=RADIUS_FULL,
         )
 
-    # Search panel
+    # Search panel. On phone widths the input + button row squeezes the
+    # input to a sliver, so stack them (full-width button) instead.
+    find_button = primary_button(
+        "Find Peers",
+        icon=ft.Icons.SEARCH,
+        on_click=show_results,
+        height=48,
+        expand=compact,
+    )
+    if compact:
+        search_controls = ft.Column(
+            controls=[
+                ft.Container(content=skill_input),
+                ft.Row(controls=[find_button], spacing=0),
+            ],
+            spacing=SPACE_MD,
+        )
+    else:
+        search_controls = ft.Row(
+            controls=[
+                ft.Container(content=skill_input, expand=True),
+                find_button,
+            ],
+            spacing=SPACE_MD,
+            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+        )
     search_panel = card(
         ft.Column(
             controls=[
-                ft.Row(
-                    controls=[
-                        ft.Container(content=skill_input, expand=True),
-                        primary_button(
-                            "Find Peers",
-                            icon=ft.Icons.SEARCH,
-                            on_click=show_results,
-                            height=48,
-                        ),
-                    ],
-                    spacing=SPACE_MD,
-                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                ),
+                search_controls,
+                # wrap: label + six chips + Clear exceed a phone width;
+                # without wrap the last chips spill off the right edge.
                 ft.Row(
                     controls=[
                         mono(
@@ -352,7 +378,6 @@ def matching_view(page: ft.Page) -> ft.Container:
                             weight=WEIGHT_BOLD,
                         ),
                         *[_quick_chip(skill) for skill in QUICK_SKILLS],
-                        ft.Container(expand=True),
                         secondary_button(
                             "Clear",
                             icon=ft.Icons.CLEAR,
@@ -361,6 +386,8 @@ def matching_view(page: ft.Page) -> ft.Container:
                         ),
                     ],
                     spacing=SPACE_SM,
+                    run_spacing=SPACE_SM,
+                    wrap=True,
                     vertical_alignment=ft.CrossAxisAlignment.CENTER,
                 ),
             ],
@@ -415,4 +442,4 @@ def matching_view(page: ft.Page) -> ft.Container:
         expand=True,
     )
 
-    return page_layout(content, padding=SPACE_XL)
+    return page_layout(content, padding=SPACE_XL, page=page)
