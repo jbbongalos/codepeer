@@ -40,6 +40,11 @@ from utils.design_system import (
 from viewmodels import AssessmentViewModel, SkillsViewModel
 
 try:
+    from viewmodels.shared_state import shared_state_for
+except ImportError:
+    from src.viewmodels.shared_state import shared_state_for
+
+try:
     from services.validation import assessment_score_text
 except ImportError:
     from src.services.validation import assessment_score_text
@@ -299,6 +304,7 @@ def assessments_view(page: ft.Page) -> ft.Container:
             score_slider.value = 0
             score_readout.value = "0"
             _refresh_data(page, assessment_vm, skills_vm, skill_dropdown)
+            shared_state_for(page).publish("assessments_changed")
             page.update()
         else:
             snack = get_snackbar_style("Error: Could not save assessment")
@@ -324,6 +330,20 @@ def assessments_view(page: ft.Page) -> ft.Container:
 
     # Initial data load
     _refresh_data(page, assessment_vm, skills_vm, skill_dropdown)
+
+    def refresh_from_shared_state(_event):
+        assessment_vm._load_all()
+        skills_vm.skills = {
+            name: None for name in skills_vm.get_skills()
+        }
+        _refresh_data(
+            page,
+            assessment_vm,
+            skills_vm,
+            skill_dropdown,
+            search_input.value or "",
+        )
+
 
     # Form panel — deep ink, with the slider + readout under the fields.
     form_panel = dark_panel(
@@ -454,4 +474,5 @@ def assessments_view(page: ft.Page) -> ft.Container:
         expand=True,
     )
 
+    shared_state_for(page).subscribe("assessments", refresh_from_shared_state)
     return page_layout(content, padding=SPACE_XL, page=page)

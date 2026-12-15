@@ -29,6 +29,7 @@ from utils.design_system import (
     mono,
 )
 from utils.logging_setup import setup_logging
+from viewmodels.shared_state import SharedAppState
 from views.about import about_view
 from views.admin import admin_view
 from views.assessments import assessments_view
@@ -404,6 +405,14 @@ def main(page: ft.Page):
 
     def build_main_app():
         page.clean()
+        page._codepeer_shared_state = SharedAppState()
+        page._codepeer_view_cache = {}
+        page._codepeer_current_view = 0
+        page._codepeer_view_indexes = {
+            "dashboard": 0,
+            "assessments": 3,
+            "skills": 4,
+        }
         content_box = ft.Container(expand=True)
         breadcrumb = mono(
             "codepeer / dashboard",
@@ -493,11 +502,15 @@ def main(page: ft.Page):
                 logout()
                 return
             nav_handler["index"] = index
+            page._codepeer_current_view = index
             mobile_nav = nav_handler.get("mobile_nav")
             if mobile_nav is not None:
                 mobile_nav.selected_index = min(4, index)
             try:
-                content_box.content = VIEWS[index](page)
+                view_cache = page._codepeer_view_cache
+                if index not in view_cache:
+                    view_cache[index] = VIEWS[index](page)
+                content_box.content = view_cache[index]
             except (RuntimeError, ValueError, TypeError):
                 # Full detail goes to the log file only: the user
                 # never sees a traceback or internal error text.
@@ -667,6 +680,32 @@ def main(page: ft.Page):
         page.clean()
         build_main_app()
 
+    auth_layout_state = {
+        "compact": page.width is not None and page.width < 760
+    }
+
+    def on_auth_resize(e):
+        """Rebuild the unauthenticated layout at its compact breakpoint."""
+        if page.width is None:
+            return
+        compact = page.width < 760
+        if compact == auth_layout_state["compact"]:
+            return
+        auth_layout_state["compact"] = compact
+        page.clean()
+        page.add(auth_view(page, on_auth_success))
+        page.update()
+
+    def show_auth_screen():
+        """Show authentication and keep it responsive before sign-in."""
+        auth_layout_state["compact"] = (
+            page.width is not None and page.width < 760
+        )
+        page.on_resize = on_auth_resize
+        page.clean()
+        page.add(auth_view(page, on_auth_success))
+        page.update()
+
     def logout():
         """Revoke the database session and return to the sign-in screen."""
         data = page.data if isinstance(page.data, dict) else {}
@@ -692,13 +731,10 @@ def main(page: ft.Page):
         nav_handler["fn"] = None
         nav_handler["index"] = 0
         apply_theme(False)  # sign-in screen always uses the light theme
-        page.clean()
-        page.add(auth_view(page, on_auth_success))
-        page.update()
+        show_auth_screen()
 
     # Initial screen: Auth
-    page.add(auth_view(page, on_auth_success))
-    page.update()
+    show_auth_screen()
 
 
 if __name__ == "__main__":

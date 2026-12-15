@@ -36,6 +36,11 @@ from utils.design_system import (
 from viewmodels import AssessmentViewModel, SkillsViewModel
 
 try:
+    from viewmodels.shared_state import shared_state_for
+except ImportError:
+    from src.viewmodels.shared_state import shared_state_for
+
+try:
     from security.rbac import get_permissions
 except ImportError:  # Running as src.views.skills (tests / source imports)
     from src.security.rbac import get_permissions
@@ -222,6 +227,18 @@ def skills_view(page: ft.Page) -> ft.Container:
 
     # Initial data load
     _refresh_skills_view(page, assessment_vm, skills_vm)
+    shared_state_for(page).subscribe(
+        "skills",
+        lambda event: (
+            _refresh_skills_view(page, assessment_vm, skills_vm)
+            if event in {
+                "assessments_changed",
+                "skills_changed",
+                "users_changed",
+            }
+            else None
+        ),
+    )
 
     permissions = _actor_permissions(page)
     manage_controls = []
@@ -404,6 +421,7 @@ def _add_user_dialog(page: ft.Page, assessment_vm, skills_vm, refresh_fn):
             snack = get_snackbar_style(f"User '{name}' added")
             page.show_dialog(snack)
             refresh_fn(page, assessment_vm, skills_vm)
+            shared_state_for(page).publish("users_changed")
         except sqlite3.IntegrityError:
             snack = get_snackbar_style(
                 "An account with this email already exists"
@@ -487,6 +505,7 @@ def _add_skill_dialog(page: ft.Page, assessment_vm, skills_vm, refresh_fn):
             snack = get_snackbar_style(f"Skill '{skill_name}' added")
             page.show_dialog(snack)
             refresh_fn(page, assessment_vm, skills_vm)
+            shared_state_for(page).publish("skills_changed")
         except sqlite3.IntegrityError:
             snack = get_snackbar_style(f"Skill '{skill_name}' already exists")
             page.show_dialog(snack)

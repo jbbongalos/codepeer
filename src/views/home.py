@@ -38,6 +38,11 @@ from utils.design_system import (
 )
 from viewmodels import AssessmentViewModel
 
+try:
+    from viewmodels.shared_state import observe_shared_data
+except ImportError:
+    from src.viewmodels.shared_state import observe_shared_data
+
 
 def home_view(page: ft.Page) -> ft.Container:
     """Return the Home dashboard screen."""
@@ -46,6 +51,7 @@ def home_view(page: ft.Page) -> ft.Container:
     user_count = 0
     skill_count = 0
     all_assessments = []
+    vm = None
     try:
         vm = AssessmentViewModel(page)
         user_count = len(vm.users)
@@ -56,11 +62,7 @@ def home_view(page: ft.Page) -> ft.Container:
         skill_count = 0
         all_assessments = []
 
-    current_user_id = getattr(page, "current_user_id", None)
-    my_assessments = [
-        a for a in all_assessments if a.get("user_id") == current_user_id
-    ]
-    my_assessments.sort(key=lambda a: a.get("score", 0) or 0)
+    my_assessments = list(vm.my_assessments) if vm is not None else []
     top_gaps = my_assessments[:5]
 
     # ---- Hero ----------------------------------------------------------
@@ -381,4 +383,5 @@ def home_view(page: ft.Page) -> ft.Container:
         expand=True,
     )
 
+    observe_shared_data(page, "dashboard")
     return page_layout(content, padding=SPACE_XL, page=page)
