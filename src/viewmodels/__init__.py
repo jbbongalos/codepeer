@@ -140,6 +140,61 @@ class AssessmentViewModel(ViewModelBase):
             if own_conn:
                 conn.close()
 
+    @property
+    def my_assessments(self) -> tuple[dict, ...]:
+        """Current user's assessments, sorted from weakest upward."""
+        actor_id = self._actor_id()
+        assessments = [
+            item
+            for item in self.assessments.values()
+            if item.get("user_id") == actor_id
+        ]
+        return tuple(
+            sorted(
+                assessments,
+                key=lambda item: (
+                    item.get("score", 0),
+                    item.get("skill_name", "").casefold(),
+                ),
+            )
+        )
+
+    @property
+    def assessment_count(self) -> int:
+        """Number of assessment records for the current user."""
+        return len(self.my_assessments)
+
+    @property
+    def skill_scores(self) -> dict[str, float]:
+        """Average score by skill, derived from current assessment records."""
+        scores: dict[str, list[int]] = {}
+        for item in self.my_assessments:
+            name = item.get("skill_name")
+            score = item.get("score")
+            if isinstance(name, str) and isinstance(score, (int, float)):
+                scores.setdefault(name, []).append(score)
+        return {
+            name: sum(values) / len(values)
+            for name, values in scores.items()
+            if values
+        }
+
+    @property
+    def weakest_skill(self) -> str | None:
+        """Name of the skill with the lowest derived average score."""
+        scores = self.skill_scores
+        if not scores:
+            return None
+        return min(scores, key=lambda name: (scores[name], name.casefold()))
+
+    @property
+    def average_score(self) -> float:
+        """Average score across this user's assessments, computed on demand."""
+        assessments = self.my_assessments
+        if not assessments:
+            return 0.0
+        return sum(item["score"] for item in assessments) / len(assessments)
+
     def get_user_assessments(self, user_id: int) -> list[dict]:
         """Get all assessments for a user (own records, or view_all)."""
         conn = connect()

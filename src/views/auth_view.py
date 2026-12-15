@@ -184,8 +184,9 @@ def auth_view(page: ft.Page, on_success: callable) -> ft.Container:
         compact_card_width - 2 * SPACE_LG - SPACE_MD if compact else 360
     )
 
-    # First run on an empty database: explicit administrator setup.
-    # Regular sign-up (below) never grants admin.
+    # Keep the sign-in/sign-up screen as the entry point on every install.
+    # The one-time administrator setup is available from the sign-up tab
+    # while the database is empty; public sign-up remains a student account.
     try:
         _probe = connect()
         try:
@@ -194,9 +195,6 @@ def auth_view(page: ft.Page, on_success: callable) -> ft.Container:
             _probe.close()
     except (sqlite3.Error, OSError, RuntimeError):
         needs_admin = False
-    if needs_admin:
-        return _first_run_admin_view(page, on_success, form_width)
-
     # ---------------- Sign In form ----------------
     si_email = create_text_field(
         label="Email address",
@@ -354,6 +352,7 @@ def auth_view(page: ft.Page, on_success: callable) -> ft.Container:
             su_password.value = ""
             su_confirm.value = ""
             su_terms.value = False
+            first_admin_action.visible = False
             success(f"Account created for {name}! Please sign in.")
             show_sign_in(None)
 
@@ -406,6 +405,28 @@ def auth_view(page: ft.Page, on_success: callable) -> ft.Container:
         on_click=on_sign_up,
         width=form_width,
         height=50,
+    )
+    # An empty database must be bootstrapped by its one-time first admin.
+    # Once that admin exists, normal student sign-up is enabled on next visit.
+    su_button.disabled = needs_admin
+    first_admin_action = ft.Column(
+        controls=[
+            ft.Text(
+                "Create the first administrator before student accounts.",
+                size=12,
+                color=_ds.TEXT_TERTIARY,
+                text_align=ft.TextAlign.CENTER,
+                width=form_width,
+            ),
+            text_button(
+                "Set up the first administrator",
+                on_click=lambda e: show_first_admin_setup(e),
+                color=BLUE_600,
+            ),
+        ],
+        visible=needs_admin,
+        horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+        spacing=SPACE_XS,
     )
     su_busy = ft.Row(
         controls=[
@@ -508,6 +529,7 @@ def auth_view(page: ft.Page, on_success: callable) -> ft.Container:
             ),
             su_button,
             su_busy,
+            first_admin_action,
             ft.Row(
                 [
                     ft.Text(
@@ -521,7 +543,7 @@ def auth_view(page: ft.Page, on_success: callable) -> ft.Container:
                 spacing=SPACE_XS,
             ),
         ],
-        spacing=SPACE_MD,
+        spacing=SPACE_SM,
         horizontal_alignment=ft.CrossAxisAlignment.CENTER,
     )
 
@@ -591,6 +613,23 @@ def auth_view(page: ft.Page, on_success: callable) -> ft.Container:
         su_name.focus()
         page.update()
 
+    def show_first_admin_setup(e):
+        active_form.content = ft.Column(
+            controls=[
+                _first_run_admin_view(page, on_success, form_width),
+                text_button(
+                    "Back to regular sign-up",
+                    on_click=show_sign_up,
+                    color=BLUE_600,
+                ),
+            ],
+            horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+            spacing=SPACE_SM,
+            scroll=ft.ScrollMode.ADAPTIVE,
+        )
+        paint_segment(False)
+        page.update()
+
     # ---------------- Layout ----------------
     form_card = ft.Container(
         content=ft.Column(
@@ -607,7 +646,7 @@ def auth_view(page: ft.Page, on_success: callable) -> ft.Container:
         padding=(
             ft.Padding(SPACE_LG, SPACE_XL, SPACE_LG, SPACE_XL)
             if compact
-            else ft.Padding(SPACE_XL, SPACE_2XL, SPACE_XL, SPACE_2XL)
+            else ft.Padding(SPACE_XL, SPACE_XL, SPACE_XL, SPACE_XL)
         ),
         bgcolor=_ds.CARD,
         border=ft.Border.all(1, _ds.BORDER_SUBTLE),
